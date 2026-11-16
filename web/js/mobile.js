@@ -1394,7 +1394,8 @@
   function deptShort(name){
     const map={'Computer Science':'CS','Artifical Intelligence':'AI','Artificial Intelligence':'AI',
       'Data Science':'DS','Cyber Security':'CY','Software Engineering':'SE',
-      'Social Sciences':'SS','Mathematics':'Maths','Physics':'Physics'};
+      'Social Sciences':'SS','Mathematics':'Maths','Physics':'Physics',
+      'Artificial Intelligence & Data Science':'AI & DS','Science And Humanities':'S&H'};
     return map[name]||name;
   }
   function renderFaculty(){

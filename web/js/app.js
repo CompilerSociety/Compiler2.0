@@ -4733,13 +4733,8 @@ function copyEmailById(id,btn){
 /* ══════════════════════════════════════════
    FACULTY VAULT
 ══════════════════════════════════════════ */
-const FACULTY_SHEET_ID="1HF6g11HUJdnHo9D35fvtCzSxR2fTeu_K";
-const FACULTY_SHEET_GID="473774965";
-const FACULTY_FALLBACK_DATA_URL="/db/faculty/data.json";
-const FACULTY_SHEET_CACHE_KEY="faculty_sheet_designations_v3";
-const FACULTY_SHEET_REFRESH_MS=24*60*60*1000;
-let _facultySheetTimer=null;
-
+// Faculty directory, transcribed from "Faculty Offices-School of Computing
+// Fall-2025" (the official PDF). This is the only source: edit it here.
 let FACULTY_DATA = {
   "School of computing": {
     hosName: "Dr. Hasan Mujtaba",
@@ -4755,6 +4750,7 @@ let FACULTY_DATA = {
         teachers: [
           { name: "Dr. Muhammad Arshad Islam", designation: "Professor & HoD", email: "arshad.islam@nu.edu.pk", room: "D-101 D" },
           { name: "Dr. Aftab Maroof", designation: "Professor & Rector NUCES", email: "aftab.maroof@nu.edu.pk", room: "A-114 A" },
+          { name: "Dr. Zia Ul Qayyum", designation: "Professor", email: "zia.qayyum@nu.edu.pk", room: "" },
           { name: "Dr. Kashif Munir", designation: "Professor", email: "kashif.munir@nu.edu.pk", room: "D-109 E" },
           { name: "Dr. Ahmad Raza Shahid", designation: "Professor", email: "ahmadraza.shahid@nu.edu.pk", room: "D-113 F" },
           { name: "Dr. Hammad Majeed", designation: "Professor & Director, QEC", email: "hammad.majeed@nu.edu.pk", room: "D-113 D" },
@@ -4798,14 +4794,14 @@ let FACULTY_DATA = {
           { name: "Ms. Bushra Kanwal", designation: "Lecturer", email: "bushra.kanwal@isb.nu.edu.pk", room: "D-109 C" },
           { name: "Ms. Bushra Fatima Tariq", designation: "Lecturer", email: "bushra.fatima@nu.edu.pk", room: "D-110 G" },
           { name: "Ms. Sana Razzaq", designation: "Lecturer", email: "sana.razzaq@nu.edu.pk", room: "C-502 D" },
-          { name: "Mr. Abdullah Bin Zahid", designation: "Instructor", email: "abdullahbin.zahid@isb.nu.edu.pk", room: "C-503 F" },
+          { name: "Mr. Abdullah Bin Zahid", designation: "Instructor", email: "abdullahbin.zahid@isb.nu.edu.pk", room: "C-203 A" },
           { name: "Mr. Ali Umer", designation: "Instructor", email: "ali.umer@isb.nu.edu.pk", room: "D-620 B" },
           { name: "Mr. Imran Khan", designation: "Instructor", email: "imran.khan@isb.nu.edu.pk", room: "C-203 A" },
-          { name: "Mr. Muhammad Ismail", designation: "Instructor", email: "muhammad.ismail@isb.nu.edu.pk", room: "D-513 B" },
-          { name: "Mr. Muhammad Talha Sharif", designation: "Instructor", email: "talha.sharif@isb.nu.edu.pk", room: "D-513 B" },
+          { name: "Mr. Muhammad Ismail", designation: "Instructor", email: "muhammad.ismail@isb.nu.edu.pk", room: "C-204 F" },
+          { name: "Mr. Muhammad Talha Sharif", designation: "Instructor", email: "talha.sharif@isb.nu.edu.pk", room: "C-204 F" },
           { name: "Mr. Muhammad Umair Khalid", designation: "Instructor", email: "umair.khalid@isb.nu.edu.pk", room: "D-620 B" },
           { name: "Mr. Usama Bin Imran", designation: "Instructor", email: "usama.imran@isb.nu.edu.pk", room: "D-513 F" },
-          { name: "Ms. Asma Tufail", designation: "Instructor", email: "asma.tufail@isb.nu.edu.pk", room: "D-513 G" },
+          { name: "Ms. Asma Tufail", designation: "Instructor", email: "asma.tufail@isb.nu.edu.pk", room: "D-620 B" },
           { name: "Ms. Hajira Uzair", designation: "Instructor", email: "hajira.uzair@isb.nu.edu.pk", room: "D-513 G" },
           { name: "Ms. Laiba Noor", designation: "Instructor", email: "laiba.noor@isb.nu.edu.pk", room: "D-110 A" },
           { name: "Ms. Syeda Mahnoor Javed", designation: "Instructor", email: "mahnoor.javed@isb.nu.edu.pk", room: "C-204 A" },
@@ -4813,9 +4809,9 @@ let FACULTY_DATA = {
           { name: "Mr. Muhammad Faheem Muhammadi", designation: "Instructor", email: "muhammad.faheem@isb.nu.edu.pk", room: "C-204 G" },
           { name: "Ms. Seerat Afreen Satti", designation: "Instructor", email: "seerat.afreen@isb.nu.edu.pk", room: "D-202 H" },
           { name: "Ms. Maryam Khalid", designation: "Instructor", email: "maryam.khalid@isb.nu.edu.pk", room: "D-110 A" },
-          { name: "Ms. Mavra Mehak Gill", designation: "Instructor", email: "mavra.mehak@isb.nu.edu.pk", room: "D-104" },
-          { name: "Ms. Haqeeq Ruman", designation: "Instructor", email: "haqeeq.ruman@isb.nu.edu.pk", room: "D-104" },
-          { name: "Ms. Gul E Zahra", designation: "Instructor", email: "gul.zahra@isb.nu.edu.pk", room: "D-104" }
+          { name: "Ms. Mavra Mehak Gill", designation: "Instructor", email: "mavra.mehak@isb.nu.edu.pk", room: "D-102" },
+          { name: "Ms. Haqeeq Ruman", designation: "Instructor", email: "haqeeq.ruman@isb.nu.edu.pk", room: "D-102" },
+          { name: "Ms. Gul E Zahra", designation: "Instructor", email: "gul.zahra@isb.nu.edu.pk", room: "D-102" }
         ]
       },
       "Artificial Intelligence & Data Science": {
@@ -4854,7 +4850,6 @@ let FACULTY_DATA = {
           { name: "Ms. Umarah Qaseem", designation: "Lecturer", email: "umarah.qaseem@isb.nu.edu.pk", room: "D-202 F" },
           { name: "Ms. Zonera Anjum", designation: "Lecturer", email: "zonera.anjum@isb.nu.edu.pk", room: "D-204 B" },
           { name: "Ms. Mehreen Javaid", designation: "Lecturer", email: "mehreen.javaid@nu.edu.pk", room: "D-205 H" },
-          { name: "Mr. Abdul Hammad Rasheed", designation: "Instructor", email: "hammad.rasheed@isb.nu.edu.pk", room: "D-111 C" },
           { name: "Mr. Abdul Wahab Khan", designation: "Instructor", email: "abdul.wahab@isb.nu.edu.pk", room: "C-504 E" },
           { name: "Mr. Ali Hamza", designation: "Instructor", email: "ali.hamza@isb.nu.edu.pk", room: "C-504 E" },
           { name: "Ms. Mubrra Asma", designation: "Instructor", email: "mubrra.asma@isb.nu.edu.pk", room: "C-513 C" },
@@ -4931,366 +4926,73 @@ let FACULTY_DATA = {
     }
   },
   "Sciences and Humanities": {
-    hosName: "Muhammad Tayyeb Nadeem",
+    hosName: "Dr. Tayyeb",
     hosDesignation: "Professor & Head, S&H",
     hosEmail: "tayyeb.nadeem@nu.edu.pk",
-    hosRoom: "B-101 A",
+    hosRoom: "B-202",
     departments: {
       "Science And Humanities": {
-        hodName: "Muhammad Tayyeb Nadeem",
+        hodName: "Dr. Tayyeb",
         hodDesignation: "Professor & Head, S&H",
         hodEmail: "tayyeb.nadeem@nu.edu.pk",
-        hodRoom: "B-101 A",
+        hodRoom: "B-202",
         teachers: [
-          { name: "Aisha", designation: "Assistant Professor", email: "aisha.ijaz@nu.edu.pk", room: "" },
-          { name: "Maria Mazhar", designation: "Lecturer", email: "maria.mazhar@isb.nu.edu.pk", room: "" },
-          { name: "Aqsa Malik", designation: "Lecturer", email: "aqsa.malik@nu.edu.pk", room: "" },
-          { name: "Arisha Wasim", designation: "Instructor", email: "arisha.wassim@nu.edu.pk", room: "" },
-          { name: "Abdul Basit", designation: "Instructor", email: "abdul.basit@isb.nu.edu.pk", room: "" },
-          { name: "Eeman Mirza", designation: "Lecturer", email: "eeman.mirza@nu.edu.pk", room: "" },
-          { name: "Farah Jabeen", designation: "Assistant Professor", email: "farah.awan@nu.edu.pk", room: "" },
-          { name: "Ghalia", designation: "Instructor", email: "ghalia.gohar@nu.edu.pk", room: "" },
-          { name: "Hajra Khalid", designation: "Lecturer", email: "hajra.khalid@nu.edu.pk", room: "" },
-          { name: "Halla Waheed", designation: "Instructor", email: "halla.waheed@nu.edu.pk", room: "" },
-          { name: "Hamda khan", designation: "Associate Professor", email: "hamda.khan@nu.edu.pk", room: "" },
-          { name: "Hasham Ahmad", designation: "Lecturer", email: "hasham.ahmad@nu.edu.pk", room: "" },
-          { name: "Hazber", designation: "Lecturer", email: "hazber.samson@isb.nu.edu.pk", room: "" },
-          { name: "Hafiz Muhammad Hammad", designation: "Lecturer", email: "hafiz.hammad@isb.nu.edu.pk", room: "" },
-          { name: "Khadija Farooq", designation: "Assistant Professor", email: "khadija.farooq@nu.edu.pk", room: "" },
-          { name: "Khalil Ullah", designation: "Assistant Professor", email: "khalil.awan@nu.edu.pk", room: "" },
-          { name: "Maryam Abid", designation: "Lecturer", email: "maryam.abid@nu.edu.pk", room: "" },
-          { name: "Mehreen", designation: "Lecturer", email: "mehreen@nu.edu.pk", room: "" },
-          { name: "Mehwish Hassan", designation: "Assistant Professor", email: "mehwish.hassan@nu.edu.pk", room: "" },
-          { name: "Memoona Rasool", designation: "Assistant Professor", email: "maimoona.rasool@nu.edu.pk", room: "" },
-          { name: "Momal Saleem", designation: "Instructor", email: "momal.saleem@nu.edu.pk", room: "" },
-          { name: "Muhammad Ali", designation: "Associate Professor", email: "m.ali@nu.edu.pk", room: "" },
-          { name: "Muhammad Ajmal", designation: "Lecturer", email: "muhammad.ajmal@nu.edu.pk", room: "" },
-          { name: "Muhammad Ibrahim", designation: "Lecturer", email: "m.ibraheem@nu.edu.pk", room: "" },
-          { name: "Muhammad Tayyeb Nadeem", designation: "Professor", email: "tayyeb.nadeem@nu.edu.pk", room: "" },
-          { name: "Muhammad Usman Ashraf", designation: "Professor", email: "usman.ashraf@nu.edu.pk", room: "" },
-          { name: "Muhammad Usman Rashid", designation: "Lecturer", email: "usman.rashid@nu.edu.pk", room: "" },
-          { name: "Rabia Islam", designation: "Lecturer", email: "rabia.islam@isb.nu.edu.pk", room: "" },
-          { name: "Lubna", designation: "Lecturer", email: "lubna@nu.edu.pk", room: "" },
-          { name: "Sadia Nauman", designation: "Lecturer", email: "sadia.nauman@nu.edu.pk", room: "" },
-          { name: "Sara Aziz", designation: "Assistant Professor", email: "sara.aziz@nu.edu.pk", room: "" },
-          { name: "Sana Ilyas", designation: "Lecturer", email: "sanaa.ilyas@nu.edu.pk", room: "" },
-          { name: "Sehrish Hassan", designation: "Assistant Professor", email: "sehrish.hassan@nu.edu.pk", room: "" },
-          { name: "Shahzad Mahmood", designation: "Assistant Professor", email: "shahzad.mahmood@nu.edu.pk", room: "" },
-          { name: "Sumera Abbas", designation: "Lecturer", email: "sumera.abbas@nu.edu.pk", room: "" },
-          { name: "Sumaira Azhar", designation: "Assistant Professor", email: "sumaira.azhar@nu.edu.pk", room: "" },
-          { name: "Sumayyah Malik", designation: "Lecturer", email: "sumayyah.malik@nu.edu.pk", room: "" },
-          { name: "Syed Irfan Shah", designation: "Professor", email: "irfan.shah@nu.edu.pk", room: "" },
-          { name: "Tayyaba Waseem", designation: "Lecturer", email: "tayyaba.waseem@isb.nu.edu.pk", room: "" },
-          { name: "Zirwa", designation: "Instructor", email: "zirva.shabbir@isb.nu.edu.pk", room: "" },
-          { name: "Ms. Iqra Fatima", designation: "Instructor", email: "iqra.fatima@isb.nu.edu.pk", room: "" },
-          { name: "Ms. Sadia Sahar", designation: "Instructor", email: "sadia.sahar@isb.nu.edu.pk", room: "" },
-          { name: "Faisal ur rahman", designation: "Lecturer", email: "faisal.rehman@isb.nu.edu.pk", room: "" },
-          { name: "Muhammad Saqib", designation: "Lecturer", email: "muhammad.saqib@isb.nu.edu.pk", room: "" },
-          { name: "Muhammad Umer", designation: "Instructor", email: "muhammad.umer@isb.nu.edu.pk", room: "" },
-          { name: "Shan e Batool", designation: "Instructor", email: "shan.batool@isb.nu.edu.pk", room: "" },
-          { name: "Sayeda Hassan", designation: "Instructor", email: "sayeda.hassan@isb.nu.edu.pk", room: "" },
-          { name: "Sayeda Mahnoor Ali", designation: "Instructor", email: "mahnoor.ali@isb.nu.edu.pk", room: "" },
-          { name: "Tehmina ijaz", designation: "Lecturer", email: "tehmina.ejaz@isb.nu.edu.pk", room: "" },
-          { name: "Aseefa Zareen", designation: "Lecturer", email: "asefa.zareen@isb.nu.edu.pk", room: "" },
-          { name: "Rao M. Touqeer", designation: "Lecturer", email: "muhammad.touqeer@isb.nu.edu.pk", room: "" },
-          { name: "Waqar Ahmad", designation: "Lecturer", email: "waqar.ahmad@isb.nu.edu.pk", room: "" }
+          { name: "Dr. Irfan Shah", designation: "Professor", email: "irfan.shah@nu.edu.pk", room: "B-205" },
+          { name: "Dr. Usman Ashraf", designation: "Professor", email: "usman.ashraf@nu.edu.pk", room: "B-206" },
+          { name: "Dr. Muhammad Ali", designation: "Associate Professor", email: "m.ali@nu.edu.pk", room: "B-208" },
+          { name: "Dr. Hamda Khan", designation: "Associate Professor", email: "hamda.khan@nu.edu.pk", room: "B-201" },
+          { name: "Dr. Sehrish Hassan", designation: "Assistant Professor", email: "sehrish.hassan@nu.edu.pk", room: "B-212" },
+          { name: "Dr. Khadija Farooq", designation: "Assistant Professor", email: "khadija.farooq@nu.edu.pk", room: "B-215A" },
+          { name: "Dr. Sumaira Azhar", designation: "Assistant Professor", email: "sumaira.azhar@nu.edu.pk", room: "" },
+          { name: "Dr. Farah Jabeen", designation: "Assistant Professor", email: "farah.awan@nu.edu.pk", room: "" },
+          { name: "Dr. Khalil Ullah", designation: "Assistant Professor", email: "khalil.awan@nu.edu.pk", room: "B-207" },
+          { name: "Mr. Hazber Samson", designation: "Lecturer", email: "hazber.samson@isb.nu.edu.pk", room: "D-620G" },
+          { name: "Dr. Sara Aziz", designation: "Assistant Professor", email: "sara.aziz@nu.edu.pk", room: "B-232A" },
+          { name: "Mr. Irfan Ullah", designation: "Lecturer", email: "irfanullah@nu.edu.pk", room: "B-226" },
+          { name: "Mr. Waqar", designation: "Lecturer", email: "waqar.ahmad@isb.nu.edu.pk", room: "B-032" },
+          { name: "Mr. Shahzad Mehmood", designation: "Assistant Professor", email: "shahzad.mahmood@nu.edu.pk", room: "B-204" },
+          { name: "Ms. Sumera Abbas", designation: "Lecturer", email: "sumera.abbas@nu.edu.pk", room: "B-09" },
+          { name: "Ms. Sadia Nouman", designation: "Lecturer", email: "sadia.nauman@nu.edu.pk", room: "D-620E" },
+          { name: "Ms. Sana Ilyas", designation: "Lecturer", email: "sanaa.ilyas@nu.edu.pk", room: "D-620C" },
+          { name: "Ms. Momal", designation: "Lecturer", email: "momal.saleem@nu.edu.pk", room: "D-513D" },
+          { name: "Ms. Hajra Khalid", designation: "Lecturer", email: "hajra.khalid@nu.edu.pk", room: "D-513C" },
+          { name: "Ms. Lubna", designation: "Lecturer", email: "lubna@nu.edu.pk", room: "ON LEAVE" },
+          { name: "Ms. Ghalia Gohar", designation: "Lecturer", email: "ghalia.gohar@nu.edu.pk", room: "D-513B" },
+          { name: "Ms. Summayah Malik", designation: "Lecturer", email: "sumayyah.malik@nu.edu.pk", room: "ON LEAVE" },
+          { name: "Ms. Amna Hafeez", designation: "Lecturer", email: "amna.hafeez@nu.edu.pk", room: "B-225" },
+          { name: "Mr. Hasham Ahmed", designation: "Lecturer", email: "hasham.ahmad@nu.edu.pk", room: "B-226" },
+          { name: "Ms. Eeman", designation: "Lecturer", email: "eeman.mirza@nu.edu.pk", room: "ON LEAVE" },
+          { name: "Ms. Zirva", designation: "Lecturer", email: "zirva.shabbir@isb.nu.edu.pk", room: "D-513G" },
+          { name: "Ms. Mahnoor", designation: "Instructor", email: "mahnoor.ali@isb.nu.edu.pk", room: "D-513E" },
+          { name: "Ms. Sayeda Hassan", designation: "Instructor", email: "sayeda.hassan@isb.nu.edu.pk", room: "D-513E" },
+          { name: "Mr. Abdul Basit", designation: "Instructor", email: "abdul.basit@isb.nu.edu.pk", room: "D-620G" },
+          { name: "Mr. M.Umer", designation: "Instructor", email: "muhammad.umer@isb.nu.edu.pk", room: "B-032" },
+          { name: "Ms. Iqra Fatima", designation: "Instructor", email: "iqra.fatima@isb.nu.edu.pk", room: "D-513G" },
+          { name: "Ms. Mishal Shahid", designation: "Instructor", email: "mishal.shahid.v@isb.nu.edu.pk", room: "D-513F" },
+          { name: "Ms. Maheen Ali", designation: "Instructor", email: "maheen.ali.v@isb.nu.edu.pk", room: "D-513F" },
+          { name: "Ms. Maimoona Rasool", designation: "Assistant Professor", email: "maimoona.rasool@nu.edu.pk", room: "B-117" },
+          { name: "Ms. Rabia Islam", designation: "Lecturer", email: "rabia.islam@isb.nu.edu.pk", room: "D-620H" },
+          { name: "Mr. M. Ajmal", designation: "Lecturer", email: "muhammad.ajmal@nu.edu.pk", room: "B-225" },
+          { name: "Ms. Tehmina Ijaz", designation: "Lecturer", email: "tehmina.ejaz@isb.nu.edu.pk", room: "C-110C" },
+          { name: "Ms. Aseefa Zareen", designation: "Lecturer", email: "asefa.zareen@isb.nu.edu.pk", room: "B-225" },
+          { name: "Mr. Shahzad Qaiser", designation: "Lecturer", email: "shahzad.qaiser@isb.nu.edu.pk", room: "B-32" },
+          { name: "Dr. Tayyeb", designation: "Professor", email: "tayyeb.nadeem@nu.edu.pk", room: "B-202" },
+          { name: "Dr. M. Ibrahim", designation: "Assistant Office", email: "m.ibraheem@nu.edu.pk", room: "D-620F" },
+          { name: "Mr. Faisal", designation: "Lecturer", email: "faisal.rehman@isb.nu.edu.pk", room: "B-225A" },
+          { name: "Mr. Hammad", designation: "Lecturer", email: "hafiz.hammad@isb.nu.edu.pk", room: "B-225A" },
+          { name: "Mr. Saqib", designation: "Lecturer", email: "muhammad.saqib@isb.nu.edu.pk", room: "B-225A" },
+          { name: "Dr. Mehwish Hassan", designation: "Assistant Professor", email: "mehwish.hassan@nu.edu.pk", room: "B-209" },
+          { name: "Ms. Aisha Ijaz", designation: "Assistant Professor", email: "aisha.ijaz@nu.edu.pk", room: "B-203" },
+          { name: "Ms. Maria Mazhar", designation: "Lecturer", email: "maria.mazhar@isb.nu.edu.pk", room: "D-513A" },
+          { name: "Ms. Tayyaba Waseem", designation: "Lecturer", email: "tayyaba.waseem@isb.nu.edu.pk", room: "B-225" },
+          { name: "Ms. Sara Wali", designation: "Lecturer", email: "sara.wali@isb.nu.edu.pk", room: "B-225" },
+          { name: "Ms. Mishal Shahid", designation: "Instructor", email: "mishal.shahid@isb.nu.edu.pk", room: "" },
+          { name: "Ms. Maheen Ali", designation: "Instructor", email: "maheen.ali@isb.nu.edu.pk", room: "" }
         ]
       }
     }
   }
 };
-
-function facultySheetCsvUrl(){
-  return `https://docs.google.com/spreadsheets/d/${FACULTY_SHEET_ID}/export?format=csv&gid=${FACULTY_SHEET_GID}&cachebust=${Date.now()}`;
-}
-
-function facultySheetGVizUrl(){
-  return `https://docs.google.com/spreadsheets/d/${FACULTY_SHEET_ID}/gviz/tq?tqx=out:json&gid=${FACULTY_SHEET_GID}&cachebust=${Date.now()}`;
-}
-
-function parseCsvRows(text){
-  const rows=[];
-  let row=[],cell='',inQuotes=false;
-  const src=String(text||'');
-  for(let i=0;i<src.length;i++){
-    const ch=src[i],next=src[i+1];
-    if(ch==='"'){
-      if(inQuotes&&next==='"'){cell+='"';i++;}
-      else inQuotes=!inQuotes;
-    }else if(ch===','&&!inQuotes){
-      row.push(cell);cell='';
-    }else if((ch==='\n'||ch==='\r')&&!inQuotes){
-      if(ch==='\r'&&next==='\n') i++;
-      row.push(cell);
-      if(row.some(v=>cleanTxt(v))) rows.push(row);
-      row=[];cell='';
-    }else{
-      cell+=ch;
-    }
-  }
-  row.push(cell);
-  if(row.some(v=>cleanTxt(v))) rows.push(row);
-  return rows;
-}
-
-function buildFacultyDataFromRows(rows) {
-  const data = {};
-  let currentSchool = null;
-  let currentDept = null;
-
-  rows.forEach(row => {
-    const cells = row.map(v => cleanTxt(v));
-    const rowText = cells.join(' ');
-
-    if (/School of Computing/i.test(rowText)) {
-      currentSchool = "School of computing";
-      currentDept = null;
-      if (!data[currentSchool]) {
-        data[currentSchool] = {
-          hosName: "-",
-          hosEmail: "-",
-          hosRoom: "-",
-          hosRole: "-",
-          departments: {}
-        };
-      }
-      return;
-    }
-
-    if (/Science And Humanities/i.test(rowText) || /Sciences and Humanities/i.test(rowText)) {
-      currentSchool = "Sciences and Humanities";
-      currentDept = "Science And Humanities";
-      if (!data[currentSchool]) {
-        data[currentSchool] = {
-          hosName: "-",
-          hosEmail: "-",
-          hosRoom: "-",
-          hosRole: "-",
-          departments: {}
-        };
-      }
-      if (!data[currentSchool].departments[currentDept]) {
-        data[currentSchool].departments[currentDept] = {
-          hodName: "-",
-          hodEmail: "-",
-          hodRoom: "-",
-          hodRole: "-",
-          teachers: []
-        };
-      }
-      return;
-    }
-
-    if (/Faculty Department of/i.test(rowText)) {
-      const match = rowText.match(/Faculty Department of\s+([^,]+)/i);
-      if (match && currentSchool) {
-        currentDept = cleanTxt(match[1]);
-        if (!data[currentSchool].departments[currentDept]) {
-          data[currentSchool].departments[currentDept] = {
-            hodName: "-",
-            hodEmail: "-",
-            hodRoom: "-",
-            hodRole: "-",
-            teachers: []
-          };
-        }
-      }
-      return;
-    }
-
-    const emailIdx = cells.findIndex(c => /@/i.test(c));
-    if (emailIdx >= 0) {
-      const email = cells[emailIdx].replace(/\s+/g, '');
-      const nonEmpties = cells.map((v, i) => ({val: v, originalIdx: i})).filter(item => item.val !== '');
-
-      let name = "";
-      let designation = "";
-      let room = "";
-
-      const emailItemIdx = nonEmpties.findIndex(item => /@/.test(item.val));
-      if (emailItemIdx >= 0) {
-        let nameItem = nonEmpties[0];
-        if (nameItem && /^\d+$/.test(nameItem.val) && nonEmpties[1]) {
-          nameItem = nonEmpties[1];
-        }
-        name = nameItem ? nameItem.val : "";
-
-        const nameItemIdx = nonEmpties.indexOf(nameItem);
-        if (emailItemIdx > nameItemIdx + 1) {
-          designation = nonEmpties[nameItemIdx + 1].val;
-        } else {
-          if (/^Dr\./i.test(name)) {
-            designation = "Assistant Professor";
-          } else {
-            designation = "Lecturer";
-          }
-        }
-
-        if (nonEmpties[emailItemIdx + 1]) {
-          room = nonEmpties[emailItemIdx + 1].val;
-        }
-      }
-
-      if (!name || !email) return;
-
-      const teacher = { name, email, room, designation };
-
-      if (currentSchool) {
-        if (currentDept) {
-          data[currentSchool].departments[currentDept].teachers.push(teacher);
-
-          if (/HOD/i.test(designation) || /Head of Department/i.test(designation)) {
-            data[currentSchool].departments[currentDept].hodName = name;
-            data[currentSchool].departments[currentDept].hodEmail = email;
-            data[currentSchool].departments[currentDept].hodRoom = room || "-";
-            data[currentSchool].departments[currentDept].hodRole = designation;
-          }
-        } else {
-          data[currentSchool].hosName = name;
-          data[currentSchool].hosEmail = email;
-          data[currentSchool].hosRoom = room || "-";
-          data[currentSchool].hosRole = designation;
-        }
-      }
-    }
-  });
-
-  // Fallback for Sciences and Humanities HOS/HOD if not set
-  if (data["Sciences and Humanities"]) {
-    const sh = data["Sciences and Humanities"];
-    const shDept = sh.departments["Science And Humanities"];
-    if (shDept) {
-      const tayyeb = shDept.teachers.find(t => /tayyeb\.nadeem/i.test(t.email) || /Tayyeb Nadeem/i.test(t.name));
-      if (tayyeb) {
-        sh.hosName = tayyeb.name;
-        sh.hosEmail = tayyeb.email;
-        sh.hosRoom = tayyeb.room || "B-101 A";
-        sh.hosRole = "Professor & Head, S&H";
-        
-        shDept.hodName = tayyeb.name;
-        shDept.hodEmail = tayyeb.email;
-        shDept.hodRoom = tayyeb.room || "B-101 A";
-        shDept.hodRole = "Professor & Head, S&H";
-      }
-    }
-  }
-
-  return data;
-}
-
-function parseFacultyGViz(data) {
-  const rows = [];
-  const gvizRows = data?.table?.rows || [];
-  gvizRows.forEach(row => {
-    const cells = row.c || [];
-    const rowCells = cells.map(cell => cleanTxt(cell?.f ?? cell?.v ?? ''));
-    rows.push(rowCells);
-  });
-  return buildFacultyDataFromRows(rows);
-}
-
-function parseFacultyCsv(csvText) {
-  const rows = parseCsvRows(csvText);
-  return buildFacultyDataFromRows(rows);
-}
-
-function fetchFacultyGVizJsonp(){
-  return new Promise((resolve,reject)=>{
-    const script=document.createElement('script');
-    const googleObj=window.google=window.google||{};
-    googleObj.visualization=googleObj.visualization||{};
-    const previousQuery=googleObj.visualization.Query;
-    let done=false;
-    const cleanup=()=>{
-      script.remove();
-      if(previousQuery) googleObj.visualization.Query=previousQuery;
-    };
-    googleObj.visualization.Query={setResponse:(data)=>{
-      if(done) return;done=true;cleanup();resolve(data);
-    }};
-    script.onerror=()=>{if(done)return;done=true;cleanup();reject(new Error('Faculty sheet JSONP load failed'));};
-    script.src=facultySheetGVizUrl();
-    document.head.appendChild(script);
-    setTimeout(()=>{if(done)return;done=true;cleanup();reject(new Error('Faculty sheet JSONP timeout'));},15000);
-  });
-}
-
-async function fetchFacultySheetData() {
-  try {
-    const res = await fetch(facultySheetCsvUrl(), { cache: 'no-store' });
-    if (!res.ok) throw new Error(`Faculty sheet CSV HTTP ${res.status}`);
-    const csvText = await res.text();
-    if (csvText && csvText.toLowerCase().includes('faculty')) {
-      return parseFacultyCsv(csvText);
-    }
-    throw new Error('Faculty CSV export was empty');
-  } catch (csvErr) {
-    try {
-      const res = await fetch(facultySheetGVizUrl(), { cache: 'no-store' });
-      if (!res.ok) throw new Error(`Faculty sheet GViz HTTP ${res.status}`);
-      return parseFacultyGViz(parseGVizText(await res.text()));
-    } catch (gvizErr) {
-      try {
-        return parseFacultyGViz(await fetchFacultyGVizJsonp());
-      } catch (jsonpErr) {
-        throw new Error(`Live faculty sheet unavailable: ${csvErr.message}`);
-      }
-    }
-  }
-}
-
-async function loadFacultyFallbackData() {
-  try {
-    const res = await fetch(FACULTY_FALLBACK_DATA_URL, { cache: 'no-store' });
-    if (!res.ok) throw new Error(`Fallback faculty JSON HTTP ${res.status}`);
-    const data = await res.json();
-    if (data && typeof data === 'object' && Object.keys(data).length) {
-      FACULTY_DATA = data;
-      renderFacultyVault();
-      return true;
-    }
-  } catch (err) {
-    console.warn('Faculty fallback JSON failed:', err);
-  }
-  return false;
-}
-
-function readFacultySheetCache(allowStale = false) {
-  try {
-    const cached = JSON.parse(localStorage.getItem(FACULTY_SHEET_CACHE_KEY) || 'null');
-    if (!cached || !cached.facultyData || !cached.syncedAt) return null;
-    if (!allowStale && Date.now() - cached.syncedAt >= FACULTY_SHEET_REFRESH_MS) return null;
-    return cached;
-  } catch (e) {
-    return null;
-  }
-}
-
-async function refreshFacultySheetData(force = false) {
-  const freshCache = !force && readFacultySheetCache(false);
-  if (freshCache) {
-    FACULTY_DATA = freshCache.facultyData;
-    renderFacultyVault();
-    return;
-  }
-  try {
-    const facultyData = await fetchFacultySheetData();
-    if (facultyData && Object.keys(facultyData).length > 0) {
-      FACULTY_DATA = facultyData;
-      localStorage.setItem(FACULTY_SHEET_CACHE_KEY, JSON.stringify({ syncedAt: Date.now(), facultyData }));
-    }
-    renderFacultyVault();
-  } catch (err) {
-    console.warn('Faculty sheet sync failed:', err);
-    const staleCache = readFacultySheetCache(true);
-    if (staleCache) {
-      FACULTY_DATA = staleCache.facultyData;
-      renderFacultyVault();
-    } else {
-      await loadFacultyFallbackData();
-    }
-  }
-}
 
 function onFvSchoolChange() {
   const school = document.getElementById('fv-school').value;
@@ -5471,9 +5173,8 @@ function renderFacultyVault() {
 // Initialise faculty vault
 document.getElementById('fv-dept').disabled = true;
 renderFacultyVault();
-refreshFacultySheetData();
-if(_facultySheetTimer) clearInterval(_facultySheetTimer);
-_facultySheetTimer=setInterval(()=>refreshFacultySheetData(true),FACULTY_SHEET_REFRESH_MS);
+// The live Google Sheet used to replace this list; drop its leftover cache.
+try{ localStorage.removeItem('faculty_sheet_designations_v3'); }catch(e){}
 
 /* ── Background 3D grid ── */
 (function bg(){
