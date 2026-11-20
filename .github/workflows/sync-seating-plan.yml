@@ -118,12 +118,14 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git pull --rebase origin main
           git add -f db/seating/plan.json
           if git diff --cached --quiet; then
             echo "Seating plan JSON is unchanged."
           else
             git commit -m "data: refresh seating plan"
+            # Rebase only after committing the generated file: Git refuses
+            # pull --rebase while the tracked seating plan is dirty.
+            git pull --rebase origin main
             git push origin HEAD:main
           fi
 

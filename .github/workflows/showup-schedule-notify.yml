@@ -26,6 +26,9 @@ env:
 
 jobs:
   notify:
+    # A failed sync has no published changes to notify about. Do not turn one
+    # upstream failure into a second failed run (and another Actions email).
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 12
     concurrency:
