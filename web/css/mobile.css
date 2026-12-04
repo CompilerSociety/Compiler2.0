@@ -549,6 +549,33 @@ body.has-pwa-bar{padding-bottom:0!important}
 .m-bus-time.is-next small{color:inherit;opacity:.85}
 .m-bus-clear{margin-top:18px}
 
+/* Find a partner (design preview) */
+.m-pp-list{display:grid;gap:12px;margin-top:6px}
+.m-pp-card{display:flex;flex-direction:column;gap:8px;padding:16px;border:1px solid var(--line);border-radius:20px;background:var(--surface)}
+.m-pp-top{display:flex;align-items:center;gap:10px}
+.m-pp-av{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:var(--green);color:var(--on-accent);font-family:var(--mono);font-weight:500}
+.m-pp-who{flex:1;display:flex;flex-direction:column;line-height:1.25}
+.m-pp-who b{font-family:var(--mono);font-weight:500;font-size:14px}
+.m-pp-who small{font-size:12px;color:var(--mute)}
+.m-pp-spots{display:flex;align-items:center;gap:6px;font-family:var(--mono);font-size:12px;color:var(--mute)}
+.m-pp-dots{display:flex;gap:3px}
+.m-pp-dots i{width:8px;height:8px;border-radius:50%;border:1.5px solid var(--green)}
+.m-pp-dots i.is-full{background:var(--green)}
+.m-pp-course{font-family:var(--mono);font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--mute)}
+.m-pp-title{margin:0;font-family:var(--mono);font-weight:500;font-size:16px;line-height:1.3}
+.m-pp-need{margin:0;font-size:13px;line-height:1.45;color:var(--mute)}
+.m-pp-skills{display:flex;flex-wrap:wrap;gap:6px}
+.m-pp-skills span{padding:4px 10px;border-radius:999px;background:var(--neutral);font-family:var(--mono);font-size:11px}
+.m-pp-ask,.m-pp-post{min-height:44px;border-radius:999px;border:1.5px solid var(--green);background:transparent;color:var(--green);font-family:var(--mono);font-size:13px;cursor:pointer;padding:0 18px}
+.m-pp-ask.is-solid{background:var(--green);color:var(--on-accent)}
+.m-pp-post{width:100%;margin-bottom:14px}
+.m-pp-ask:active,.m-pp-post:active{transform:scale(.98)}
+.m-pp-form{display:grid;gap:12px;margin-bottom:14px;padding:16px;border:1px solid var(--line);border-radius:20px;background:var(--surface)}
+.m-pp-form label{display:grid;gap:6px;font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+.m-pp-form input,.m-pp-form select{min-height:44px;padding:0 12px;border:1px solid var(--line-strong);border-radius:12px;background:var(--bg);color:var(--ink);font:14px var(--sans);text-transform:none;letter-spacing:0}
+.m-pp-form-actions{display:flex;gap:10px}
+.m-pp-form-actions>*{flex:1}
+
 /* The sheet reuses .m-arcade's full-screen overlay pattern. */
 .m-course-status{font-family:var(--mono);font-size:12px;line-height:1.4;color:var(--mute-2);margin-top:8px;min-height:16px}
 .m-course-status.is-error{color:#a8352a}

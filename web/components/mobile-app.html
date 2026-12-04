@@ -163,6 +163,12 @@
           <span class="m-courses-btn-copy"><span>My Friends</span><small>View your friends' weekly timetables</small></span>
           <span class="m-courses-btn-count" id="m-friends-count"></span>
         </button>
+        <!-- Find a project partner (design preview, no backend yet). -->
+        <button class="m-courses-btn" id="m-partner-btn" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          <span class="m-courses-btn-copy"><span>Find a project partner</span><small>Team up for your next course project</small></span>
+          <span class="m-bus-tag">PREVIEW</span>
+        </button>
         <div id="m-today-pane" role="status" aria-live="polite"></div>
         <div id="m-week-pane" hidden></div>
       </section>
@@ -241,6 +247,12 @@
       </section>
 
       <!-- Profile -->
+      <!-- Find a project partner -->
+      <section class="m-screen" id="m-partner">
+        <button class="m-back" id="m-partner-back" type="button">&lsaquo; Today</button>
+        <div id="m-partner-out"></div>
+      </section>
+
       <!-- My bus -->
       <section class="m-screen" id="m-bus">
         <button class="m-back" id="m-bus-back" type="button">&lsaquo; Today</button>
