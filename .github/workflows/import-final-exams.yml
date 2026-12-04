@@ -1,0 +1,38 @@
+name: Import final exam schedule file
+
+# One-off: publishes the committed Final Exams workbook to MongoDB without
+# waiting for the Gmail sync. Run it from the Actions tab. It uses the same
+# parser, validation and "never overwrite a newer revision" guards as the
+# Gmail import, and is safe to re-run (identical content is left unchanged).
+
+on:
+  workflow_dispatch:
+    inputs:
+      file:
+        description: Workbook to import (path in the repo)
+        default: Final Exams Schedule Fall 2026 (Draft) as on 04-12-2026.xlsx
+
+permissions:
+  contents: read
+
+concurrency:
+  group: notification-delivery-and-audit
+  cancel-in-progress: false
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Parse and save the exam workbook to MongoDB
+        env:
+          MONGODB_URI: ${{ secrets.MONGODB_URI }}
+          MONGODB_DB: ${{ vars.MONGODB_DB || 'compiler2' }}
+          IMPORT_FILE: ${{ inputs.file }}
+        run: python python/schedule_sync.py "$IMPORT_FILE" --kind exams --write --source-time "$(date -u +%Y-%m-%dT%H:%M:%S+00:00)"

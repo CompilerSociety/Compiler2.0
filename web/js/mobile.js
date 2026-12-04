@@ -776,6 +776,14 @@
   }
 
   function renderTodayList(keys,pane){
+    // During the exam period a student's next paper replaces the class list.
+    const papers=myUpcomingPapers(keys);
+    if(papers===null){
+      pane.innerHTML='<div class="m-empty">Loading your schedule…</div>';
+      ensureMyExams().then(()=>{ if(route==='today'&&!weekMode) renderTodayList(keys,pane); });
+      return;
+    }
+    if(papers.length){ renderPapersToday(papers,pane); return; }
     const day=todayName();
     const list=myClassesFor(keys,day);
     if(!Object.keys(keys.tt||{}).length&&!hasOwnCourses()){
@@ -856,6 +864,107 @@
     html+='</div>';
     pane.innerHTML=html;
 
+    tickBanner();
+    wireTodayBanner();
+  }
+
+  /* ══ FINAL-EXAM PAPERS ON TODAY ════════════════════════════════════
+     Reuses the Exams tab's loader and its My-Courses-aware matching
+     (examsForDeptBatch), so Today and Exams always list the same papers.
+     The seating plan is not published yet, so each paper shows
+     "Seating plan · Coming soon" where a class would show its room. */
+  const myExams={school:'',status:'idle',failedAt:0,promise:null};
+  function myExamSchool(){
+    const s=(profile()||{}).school;
+    return s==='engineering'||s==='business'?s:'computing';
+  }
+  function ensureMyExams(){
+    const school=myExamSchool();
+    if(myExams.promise&&myExams.school===school) return myExams.promise;
+    myExams.school=school; myExams.status='loading';
+    // The loader caches one school at a time; keep the Exams tab on the same one.
+    if(_examSchool!==school){ _examSchool=school; _examData=null; _examLoadPromise=null; }
+    ex.school=school;
+    const mine=myExams.promise=loadExamScheduleData()
+      .then(()=>{ myExams.status='done'; })
+      .catch(()=>{ myExams.status='failed'; myExams.failedAt=Date.now(); })
+      .then(()=>{ if(myExams.promise===mine) myExams.promise=null; });
+    return mine;
+  }
+  // Start/end of a paper as epoch ms in Islamabad time ("9:00 to 12:00 PM").
+  function paperWindow(e){
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(e.date||'')) return null;
+    const at=min=>Date.parse(`${e.date}T${String(Math.floor(min/60)).padStart(2,'0')}:${String(min%60).padStart(2,'0')}:00+05:00`);
+    const m=String(e.time||'').match(/(\d{1,2})[:.](\d{2})\s*(?:to|-|\u2013)\s*(\d{1,2})[:.](\d{2})\s*(AM|PM)/i);
+    if(!m) return {start:at(0),end:at(1439),label:e.time||'—'};
+    const pm=m[5].toUpperCase()==='PM';
+    const mins=(h,mi)=>(Number(h)%12+(pm?12:0))*60+Number(mi);
+    const endMin=mins(m[3],m[4]);
+    let startMin=mins(m[1],m[2]);
+    if(startMin>=endMin) startMin-=720; // "9:00 to 12:00 PM" starts in the morning
+    return {start:at(startMin),end:at(endMin),label:`${examTimeLabel(startMin)} – ${examTimeLabel(endMin)}`,
+            startLabel:examTimeLabel(startMin),endLabel:examTimeLabel(endMin)};
+  }
+  // null = not loaded yet; [] = nothing upcoming (or the schedule is unavailable).
+  function myUpcomingPapers(keys){
+    const school=myExamSchool();
+    if(myExams.school===school&&myExams.status==='failed'&&Date.now()-myExams.failedAt<120000) return [];
+    if(myExams.school!==school||myExams.status!=='done'||!_examData) return null;
+    const p=keys.profile;
+    const dept=typeof profileDeptCode==='function'?profileDeptCode(p):keys.dept;
+    const batch=typeof profileFullBatch==='function'?profileFullBatch(p):keys.batch;
+    let rows=examsForDeptBatch(dept,batch);
+    if(!rows.length){
+      const sec=keys.sec.replace(/\d+$/,'');
+      rows=(_examData.exams||[]).filter(e=>e.batch===batch&&e.sections
+        &&(e.sections[dept]||[]).some(s=>String(s).replace(/\d+$/,'').toUpperCase()===sec));
+    }
+    const now=Date.now();
+    return rows.map(e=>{ const w=paperWindow(e); return w&&{...e,...w}; })
+      .filter(r=>r&&r.end>now).sort((a,b)=>a.start-b.start);
+  }
+  function paperDayLabel(date){
+    return new Date(date+'T00:00:00Z').toLocaleDateString('en-GB',
+      {weekday:'short',day:'numeric',month:'short',timeZone:'UTC'}).replace(',','').toUpperCase();
+  }
+  function renderPapersToday(papers,pane){
+    const now=Date.now();
+    const cur=papers[0];
+    const live=cur.start<=now;
+    const today=campusDateKey();
+    const offset=Math.round((Date.parse(cur.date+'T00:00:00Z')-Date.parse(today+'T00:00:00Z'))/86400000);
+    const when=live?'PAPER NOW':offset===0?'NEXT PAPER · TODAY':offset===1?'NEXT PAPER · TOMORROW'
+      :'NEXT PAPER · '+paperDayLabel(cur.date);
+    const name=e=>esc(typeof examCourseName==='function'?examCourseName(e):(e.course||e.code||'Exam'));
+    let html=`<div class="m-now${live?' is-live':''}" id="m-now-banner" data-until="${live?cur.end:cur.start}">
+        <div class="m-now-head"><span class="m-now-dot"></span><span>${esc(when)} · ${esc(live?cur.label:(cur.startLabel||cur.label))}</span></div>
+        <div class="m-now-name">${name(cur)}</div>
+        <div class="m-now-stats">
+          <div><div class="m-now-stat-label">Seating plan</div><div class="m-now-stat-value">Coming soon</div></div>
+          <div><div class="m-now-stat-label">${live?'Ends in':'Starts in'}</div><div class="m-now-stat-value" id="m-now-count">—</div></div>
+        </div>
+      </div>`;
+    const p=profile();
+    const meta=`${esc((typeof profileDeptCode==='function'?profileDeptCode(p):'')||'')} · ${esc(typeof profileFullBatch==='function'?profileFullBatch(p):'')} · ${esc(String(p.section||'').toUpperCase())}`;
+    html+=`<div id="m-today-class-list"><div class="m-meta-row"><span>${papers.length} PAPER${papers.length===1?'':'S'} TO GO</span><b>${meta}</b></div><div class="m-rows">`;
+    let lastDate='';
+    papers.forEach(r=>{
+      if(r.date!==lastDate){
+        lastDate=r.date;
+        html+=`<div class="m-section-label">${esc(paperDayLabel(r.date))}</div>`;
+      }
+      const isNow=r.start<=now;
+      html+=`<div class="m-row is-paper${isNow?' is-now':''}">
+        <div class="m-row-time"><div class="m-row-start">${esc(r.startLabel||r.label)}</div><div class="m-row-end">${esc(r.endLabel||'')}</div></div>
+        <div class="m-row-rule"></div>
+        <div class="m-row-main">
+          <div class="m-row-name">${name(r)}</div>
+          <div class="m-row-pills"><span class="m-pill is-soon">Seating plan coming soon</span></div>
+        </div>
+      </div>`;
+    });
+    html+='</div></div>';
+    pane.innerHTML=html;
     tickBanner();
     wireTodayBanner();
   }
