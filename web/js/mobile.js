@@ -788,11 +788,16 @@
 
   function renderTodayList(keys,pane){
     // During the exam period a student's next paper replaces the class list.
-    const papers=myUpcomingPapers(keys);
+    let papers=myUpcomingPapers(keys);
     if(papers===null){
-      pane.innerHTML='<div class="m-empty">Loading your schedule…</div>';
-      ensureMyExams().then(()=>{ if(route==='today'&&!weekMode) renderTodayList(keys,pane); });
-      return;
+      // A copy saved on the device resolves right away, so no loading flash.
+      const loading=ensureMyExams();
+      papers=myUpcomingPapers(keys);
+      if(papers===null){
+        pane.innerHTML='<div class="m-empty">Loading your schedule…</div>';
+        loading.then(()=>{ if(route==='today'&&!weekMode) renderTodayList(keys,pane); });
+        return;
+      }
     }
     if(papers.length){ renderPapersToday(papers,pane); return; }
     const day=todayName();
@@ -889,6 +894,11 @@
     const s=(profile()||{}).school;
     return s==='engineering'||s==='business'?s:'computing';
   }
+  // The saved copy was replaced by a fresh download: redraw what depends on it.
+  window.onExamDataRefreshed=()=>{
+    if(route==='today'&&!weekMode) renderToday();
+    else if(route==='exams') renderExams();
+  };
   function ensureMyExams(){
     const school=myExamSchool();
     if(myExams.promise&&myExams.school===school) return myExams.promise;
@@ -896,7 +906,9 @@
     // The loader caches one school at a time; keep the Exams tab on the same one.
     if(_examSchool!==school){ _examSchool=school; _examData=null; _examLoadPromise=null; }
     ex.school=school;
-    const mine=myExams.promise=loadExamScheduleData()
+    const load=loadExamScheduleData();
+    if(_examData) myExams.status='done';
+    const mine=myExams.promise=load
       .then(()=>{ myExams.status='done'; })
       .catch(()=>{ myExams.status='failed'; myExams.failedAt=Date.now(); })
       .then(()=>{ if(myExams.promise===mine) myExams.promise=null; });

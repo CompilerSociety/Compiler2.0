@@ -4144,10 +4144,48 @@ let _examLoadPromise=null;
 let _examSchool='computing';
 let _examPanelVersion=0;
 
+// The last good schedule is kept on the device per school, so opening the app
+// shows it instantly while a fresh copy loads in the background.
+const EXAM_CACHE_PREFIX='vtable_exam_cache_v1_';
+function readExamCache(school){
+  try{
+    const d=JSON.parse(localStorage.getItem(EXAM_CACHE_PREFIX+school)||'null');
+    return d&&Array.isArray(d.exams)?d:null;
+  }catch(e){ return null; }
+}
+function writeExamCache(school,data){
+  try{ localStorage.setItem(EXAM_CACHE_PREFIX+school,JSON.stringify(data)); }catch(e){}
+}
+let _examRefreshed={};
 function loadExamScheduleData(){
   if(_examData) return Promise.resolve(_examData);
   if(_examLoadPromise) return _examLoadPromise;
-  const request=fetch(EXAM_SCHEDULE_URLS[_examSchool]||EXAM_SCHEDULE_URLS.computing,{cache:'no-store'})
+  const school=_examSchool;
+  const cached=readExamCache(school);
+  if(cached){
+    _examData=cached;
+    if(!_examRefreshed[school]){
+      _examRefreshed[school]=true;
+      fetchExamScheduleFresh(school).then(fresh=>{
+        if(_examSchool!==school) return;
+        _examData=fresh;
+        if(typeof onExamDataRefreshed==='function') onExamDataRefreshed();
+      }).catch(()=>{ _examRefreshed[school]=false; });
+    }
+    return Promise.resolve(cached);
+  }
+  const request=fetchExamScheduleFresh(school)
+    .then(data=>{
+      // A request from a previously selected school may finish last.
+      if(_examLoadPromise===request) _examData=data;
+      return data;
+    })
+    .catch(err=>{ if(_examLoadPromise===request) _examLoadPromise=null; throw err; });
+  _examLoadPromise=request;
+  return _examLoadPromise;
+}
+function fetchExamScheduleFresh(school){
+  return fetch(EXAM_SCHEDULE_URLS[school]||EXAM_SCHEDULE_URLS.computing,{cache:'no-store'})
     .then(r=>{ if(!r.ok) throw new Error('Exam schedule file not found'); return r.json(); })
     .then(data=>{
       data=data||{};
@@ -4164,13 +4202,9 @@ function loadExamScheduleData(){
         }
         if(Object.keys(sections).length) e.sections=sections;
       });
-      // A request from a previously selected school may finish last.
-      if(_examLoadPromise===request) _examData=data;
+      writeExamCache(school,data);
       return data;
-    })
-    .catch(err=>{ if(_examLoadPromise===request) _examLoadPromise=null; throw err; });
-  _examLoadPromise=request;
-  return _examLoadPromise;
+    });
 }
 
 function onExamSchoolChange(){
