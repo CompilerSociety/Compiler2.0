@@ -45,7 +45,7 @@
 
   const TAB_ROUTES=['today','lookup','rooms','faculty','exams'];
   const TITLES={today:'Today',lookup:'Lookup',rooms:'Free rooms',faculty:'Faculty',
-                facdetail:'Faculty',exams:'Exams',profile:'Profile'};
+                facdetail:'Faculty',exams:'Exams',events:'Events',profile:'Profile'};
 
   // Starts on the splash and stays there until start() has read the stored
   // profile and worked out where to land, so no screen is shown speculatively.
@@ -207,7 +207,7 @@
     $('m-manual').classList.toggle('on',manual);
     $('m-register').classList.toggle('on',registering);
     $('m-main').classList.toggle('on',!signin&&!onboarding&&!manual&&!registering);
-    const inner=['today','lookup','rooms','faculty','facdetail','exams','profile'];
+    const inner=['today','lookup','rooms','faculty','facdetail','exams','events','profile'];
     if(signin||onboarding||manual||registering){
       if(manual) renderManual();
       if(registering) renderRegister();
@@ -230,6 +230,13 @@
       if(on) btn.setAttribute('aria-current','page'); else btn.removeAttribute('aria-current');
     });
 
+    // Events lives in the header, not the tab bar, so the button carries the
+    // "you are here" state the tabs carry for everything else.
+    const evBtn=$('m-events-btn');
+    evBtn.classList.toggle('is-active',route==='events');
+    if(route==='events') evBtn.setAttribute('aria-current','page'); else evBtn.removeAttribute('aria-current');
+    $('m-events-dot').hidden=eventsSeen();
+
     const p=profile();
     // A hand-picked FSE/FSM profile has no name to initial, so fall back to
     // the department code ("EE", "BBA") which is what identifies it.
@@ -242,6 +249,7 @@
     else if(route==='faculty') renderFaculty();
     else if(route==='facdetail') renderFacDetail();
     else if(route==='exams') renderExams();
+    else if(route==='events') renderEvents();
     else if(route==='profile') renderProfile();
     showDarkModeTipOnce();
   }
@@ -1586,7 +1594,32 @@
     });
   }
 
-  /* ══ EXAMS ═════════════════════════════════════════════════════════ */
+  /* ══ EVENTS ════════════════════════════════════════════════════════
+     Entry point and empty state for upcoming society events. Societies will
+     post them from their own admin site; until that lands there is nothing to
+     list, so the screen says what is coming rather than showing a blank. */
+  const EVENTS_SEEN_KEY='vtable_events_seen';
+  function eventsSeen(){ try{ return localStorage.getItem(EVENTS_SEEN_KEY)==='1'; }catch(e){ return true; } }
+  function renderEvents(){
+    try{ localStorage.setItem(EVENTS_SEEN_KEY,'1'); }catch(e){}
+    $('m-events-dot').hidden=true;
+    $('m-events-out').innerHTML=`<div class="m-events-empty m-reveal">
+      <div class="m-events-art" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M13 5v2M13 11v2M13 17v2"/></svg>
+      </div>
+      <div class="m-kicker">COMING SOON</div>
+      <h2 class="m-events-title">Every society event, in one place.</h2>
+      <p class="m-events-copy">Workshops, competitions, concerts and meetups from FAST societies will show up here the moment they are announced.</p>
+      <ul class="m-events-list">
+        <li><b>Date, time &amp; venue</b><span>See what is on and where, without scrolling a group chat.</span></li>
+        <li><b>Posters from societies</b><span>Societies post their own events and artwork.</span></li>
+        <li><b>Never miss one</b><span>Upcoming events first, past ones disappear on their own.</span></li>
+      </ul>
+    </div>`;
+  }
+
+  /* ══ EXAMS ═════════════════════════════════════════════════════════
+
   const ex={tab:'schedule',school:'computing',dept:'',batch:'',seatQuery:''};
 
   function examType(doc){
@@ -3098,6 +3131,7 @@
     // renderProfile()). Same destination as the avatar button, just a second,
     // more discoverable way to reach it.
     $('m-bell-btn').addEventListener('click',()=>go('profile'));
+    $('m-events-btn').addEventListener('click',()=>go('events'));
     wireArcade();
     wireCoursesSheet();
     wireFriends();
@@ -3154,7 +3188,7 @@
     // instead (desktop guests keep their landing on Today). No minimum splash
     // time: the app opens the moment this script has run.
     const home=(!profile()&&skipped()&&!DESK.matches)?'lookup':'today';
-    route=(r&&['today','lookup','rooms','faculty','exams','profile','signin'].includes(r))?r:home;
+    route=(r&&['today','lookup','rooms','faculty','exams','events','profile','signin'].includes(r))?r:home;
     render();
     if(!profile()) restoreSigninCode();
     // The account's saved profile replaced the local one (new device, after a
