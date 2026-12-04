@@ -91,7 +91,6 @@
 .m-empty{max-width:640px}
 .m-toast{left:50%;right:auto;bottom:32px;transform:translateX(-50%);min-width:240px;max-width:480px}
 .m-btn-pair{max-width:460px}
-.m-pp-list{grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}
 
 /* Today: the live banner sits beside its list on wide screens. */
 .m-now{max-width:640px}

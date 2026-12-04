@@ -1612,55 +1612,19 @@
   }
 
   /* ══ FIND A PARTNER ════════════════════════════════════════════════
-     DESIGN PREVIEW ONLY: no backend, no real posts. The cards below are
-     sample data so the layout can be judged; nothing is saved or sent. */
-  const partner={course:'All',composing:false};
-  const PARTNER_SAMPLES=[
-    {n:'Ayesha K.',who:'Batch 24 · CS',course:'Database Systems',title:'Library management system',need:'Backend dev, someone good with SQL',skills:['SQL','Node.js'],have:2,size:3},
-    {n:'Hamza R.',who:'Batch 25 · SE',course:'Object Oriented Programming',title:'Console-based hospital app',need:'Partner who likes testing and docs',skills:['C++','Git'],have:1,size:2},
-    {n:'Sara M.',who:'Batch 24 · AI',course:'Data Structures',title:'Route finder with graphs',need:'Two teammates, any level',skills:['Python','Graphs'],have:1,size:3},
-    {n:'Bilal A.',who:'Batch 23 · CS',course:'Software Engineering',title:'Campus lost and found app',need:'UI/UX designer and a tester',skills:['Figma','React'],have:2,size:4}
-  ];
-  const PARTNER_COURSES=['All','Object Oriented Programming','Data Structures','Database Systems','Software Engineering'];
+     Not built yet: the tab only says so. */
   function renderPartner(){
-    const out=$('m-partner-out');
-    const list=PARTNER_SAMPLES.filter(p=>partner.course==='All'||p.course===partner.course);
-    const chips=PARTNER_COURSES.map(c=>`<button class="m-chip${c===partner.course?' is-on':''}" data-pc="${esc(c)}" type="button" aria-pressed="${c===partner.course}">${esc(c)}</button>`).join('');
-    const cards=list.map(p=>{
-      const dots=Array.from({length:p.size},(_,i)=>`<i class="${i<p.have?'is-full':''}"></i>`).join('');
-      return `<article class="m-pp-card">
-        <div class="m-pp-top"><span class="m-pp-av" aria-hidden="true">${esc(p.n[0])}</span>
-          <span class="m-pp-who"><b>${esc(p.n)}</b><small>${esc(p.who)}</small></span>
-          <span class="m-pp-spots" title="Team size"><span class="m-pp-dots" aria-hidden="true">${dots}</span>${p.have}/${p.size}</span></div>
-        <div class="m-pp-course">${esc(p.course)}</div>
-        <h3 class="m-pp-title">${esc(p.title)}</h3>
-        <p class="m-pp-need">Looking for: ${esc(p.need)}</p>
-        <div class="m-pp-skills">${p.skills.map(s=>`<span>${esc(s)}</span>`).join('')}</div>
-        <button class="m-pp-ask" type="button" data-ask>Ask to team up</button>
-      </article>`;
-    }).join('');
-    const form=partner.composing?`<form class="m-pp-form" id="m-pp-form">
-        <label>Course<select><option>Object Oriented Programming</option><option>Data Structures</option><option>Database Systems</option><option>Software Engineering</option></select></label>
-        <label>Project idea<input type="text" maxlength="60" placeholder="e.g. Library management system"></label>
-        <label>Who are you looking for?<input type="text" maxlength="80" placeholder="e.g. Someone good with SQL"></label>
-        <label>Team size<select><option>2</option><option>3</option><option>4</option></select></label>
-        <div class="m-pp-form-actions"><button class="m-btn-ghost" type="button" id="m-pp-cancel">Cancel</button><button class="m-pp-ask is-solid" type="submit">Post request</button></div>
-      </form>`:'<button class="m-pp-post" id="m-pp-post" type="button">+ Post a request</button>';
-    out.innerHTML=`<div class="m-reveal">
-      <div class="m-bus-warn" role="note"><b>Design preview.</b> These are sample cards. Posting and messaging are not live yet.</div>
-      <h2 class="m-events-title" style="margin-bottom:12px">Find a project partner</h2>
-      <div class="m-chip-row" style="margin-bottom:14px">${chips}</div>
-      ${form}
-      <div class="m-pp-list">${cards||'<div class="m-empty">No requests for this course yet.</div>'}</div>
+    $('m-partner-out').innerHTML=`<div class="m-events-empty m-reveal">
+      <div class="m-events-art" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+      </div>
+      <div class="m-kicker">COMING SOON</div>
+      <h2 class="m-events-title">Find your project partner.</h2>
+      <p class="m-events-copy">Soon you will be able to team up with classmates for your course projects. Check back later.</p>
     </div>`;
-    out.querySelectorAll('[data-pc]').forEach(b=>b.addEventListener('click',()=>{ partner.course=b.dataset.pc; renderPartner(); }));
-    out.querySelectorAll('[data-ask]').forEach(b=>b.addEventListener('click',()=>toast('Preview only. Messaging is coming later')));
-    const post=$('m-pp-post'); if(post) post.addEventListener('click',()=>{ partner.composing=true; renderPartner(); });
-    const cancel=$('m-pp-cancel'); if(cancel) cancel.addEventListener('click',()=>{ partner.composing=false; renderPartner(); });
-    const f=$('m-pp-form'); if(f) f.addEventListener('submit',e=>{ e.preventDefault(); partner.composing=false; renderPartner(); toast('Preview only. Nothing was posted'); });
   }
 
-/* ══ MY BUS ════════════════════════════════════════════════════════
+  /* ══ MY BUS ════════════════════════════════════════════════════════
      Frontend only. The schedule changes daily, so it will come from a
      backend; until BUS_API is set the app has no real times and says so
      ("coming soon") instead of inventing any. A demo schedule can be switched
