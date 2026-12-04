@@ -1647,7 +1647,6 @@
     loadExamScheduleData().then(doc=>{
       if(ex.tab!=='schedule') return;
       const exams=(doc&&doc.exams)||[];
-      const selectedExams=exams.filter(e=>typeof examMatchesMyCourse==='function'&&examMatchesMyCourse(e));
       const depts=Array.from(new Set(exams.flatMap(e=>Object.keys(e.sections||{})))).sort();
       // A profile may carry CS from FSC. Clear it when the selected school's
       // data only contains another department set, such as EE/CE for FSE.
@@ -1659,16 +1658,13 @@
       wireFilterChips();
 
       const out=$('m-exam-out');
-      const usesMyCourses=typeof examUsesMyCourses==='function'&&examUsesMyCourses(ex.dept,ex.batch);
-      if(usesMyCourses&&!selectedExams.length){
-        out.innerHTML='<div class="m-empty">No courses selected locally. Add courses to My Courses to see their papers here.</div>';
-        return;
-      }
       if(!ex.dept||!ex.batch){
         out.innerHTML='<div class="m-empty">Pick a department and batch to see the exam schedule.</div>';
         return;
       }
-      const mine=examsForDeptBatch(ex.dept,ex.batch)
+      // The full schedule for the chosen department and batch. My Courses only
+      // narrows the Today view; here it must not hide papers.
+      const mine=exams.filter(e=>e.sections&&e.sections[ex.dept]&&e.batch===ex.batch)
         .slice().sort(compareExamDateTime);
       if(!mine.length){ out.innerHTML='<div class="m-empty">No exams published for that department and batch.</div>'; return; }
 
