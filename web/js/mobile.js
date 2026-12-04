@@ -236,6 +236,9 @@
     evBtn.classList.toggle('is-active',route==='events');
     if(route==='events') evBtn.setAttribute('aria-current','page'); else evBtn.removeAttribute('aria-current');
     $('m-events-dot').hidden=eventsSeen();
+    const busBtn=$('m-bus-btn');
+    busBtn.classList.toggle('is-active',route==='bus');
+    if(route==='bus') busBtn.setAttribute('aria-current','page'); else busBtn.removeAttribute('aria-current');
 
     const p=profile();
     // A hand-picked FSE/FSM profile has no name to initial, so fall back to
@@ -3356,11 +3359,9 @@
     });
     // The old desktop logo's easter egg, moved onto the sidebar wordmark.
     $('m-side-wordmark').addEventListener('dblclick',()=>openArcade());
-    // The bell is not its own inbox - it opens Profile, which already has the
-    // real notification toggles (see the "NOTIFICATIONS" section rendered by
-    // renderProfile()). Same destination as the avatar button, just a second,
-    // more discoverable way to reach it.
-    $('m-bell-btn').addEventListener('click',()=>go('profile'));
+    // The header bus icon replaced the bell; notification toggles are still
+    // in Profile (avatar button).
+    $('m-bus-btn').addEventListener('click',()=>go('bus'));
     $('m-events-btn').addEventListener('click',()=>go('events'));
     $('m-bus-card').addEventListener('click',()=>go('bus'));
     $('m-partner-btn').addEventListener('click',()=>go('partner'));

@@ -73,7 +73,7 @@
 .m-login-btn:hover{background:var(--green-deep)}
 .m-login-btn:focus-visible{outline:2px solid var(--green);outline-offset:2px}
 .m-app:not(.is-guest) .m-login-btn{display:none}
-.m-app.is-guest #m-bell-btn,.m-app.is-guest #m-avatar-btn{display:none}
+.m-app.is-guest #m-avatar-btn{display:none}
 /* Guests have no timetable of their own, so the per-student controls on
    Today give way to the guest landing (js/mobile.js guestHomeHTML). */
 .m-app.is-guest #m-courses-btn,.m-app.is-guest #m-friends-btn,
