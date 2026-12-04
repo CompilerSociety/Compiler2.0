@@ -519,6 +519,36 @@ body.has-pwa-bar{padding-bottom:0!important}
   background:var(--green);color:var(--on-accent);font-size:11px;font-weight:700;display:grid;place-items:center}
 .m-courses-btn-count[hidden]{display:none}
 
+/* My bus: card on Today + the details screen. */
+.m-bus-card{width:100%;display:flex;flex-direction:column;gap:10px;margin:0 0 14px;padding:14px 16px;text-align:left;
+  border:1.5px solid rgba(var(--accent-rgb),.22);border-radius:18px;background:var(--surface);color:var(--ink);
+  font-family:var(--mono);cursor:pointer}
+.m-bus-card[hidden]{display:none}
+.m-bus-card:active{transform:scale(.98)}
+.m-bus-card svg{width:22px;height:22px;flex-shrink:0;color:var(--green)}
+.m-bus-card.is-soon,.m-bus-card:has(.m-bus-copy){flex-direction:row;align-items:center;gap:12px;min-height:52px;padding-top:0;padding-bottom:0}
+.m-bus-copy{flex:1;display:flex;flex-direction:column;line-height:1.2;font-weight:500;font-size:14.5px}
+.m-bus-copy small{margin-top:3px;font-family:var(--sans);font-size:11px;color:var(--mute)}
+.m-bus-tag{font-size:10px;letter-spacing:.1em;padding:4px 8px;border-radius:999px;background:var(--neutral);color:var(--mute)}
+.m-bus-go{margin-left:auto;font-size:12px;color:var(--green);white-space:nowrap}
+.m-bus-head{display:flex;align-items:center;gap:8px;font-size:11px;letter-spacing:.1em;text-transform:uppercase;min-width:0}
+.m-bus-head>span:nth-child(2){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.m-bus-cols{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.m-bus-col{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:14px;background:var(--neutral)}
+.m-bus-col small{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--mute)}
+.m-bus-col b{font-size:20px;font-weight:500}
+.m-bus-col em{font-style:normal;font-family:var(--sans);font-size:12px;color:var(--mute)}
+.m-bus-col.is-next{background:var(--green);color:var(--on-accent)}
+.m-bus-col.is-next small,.m-bus-col.is-next em{color:inherit;opacity:.85}
+.m-bus-warn{margin:0 0 12px;padding:10px 14px;border-radius:14px;background:var(--neutral);font-size:13px;line-height:1.45}
+.m-bus-times{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:6px}
+.m-bus-time{display:inline-flex;flex-direction:column;align-items:center;min-width:84px;padding:10px 14px;border-radius:14px;border:1px solid var(--line-strong);background:var(--surface);font-family:var(--mono);font-size:15px}
+.m-bus-time small{font-family:var(--sans);font-size:11px;color:var(--mute)}
+.m-bus-time.is-past{opacity:.45;text-decoration:line-through}
+.m-bus-time.is-next{background:var(--green);color:var(--on-accent);border-color:transparent}
+.m-bus-time.is-next small{color:inherit;opacity:.85}
+.m-bus-clear{margin-top:18px}
+
 /* The sheet reuses .m-arcade's full-screen overlay pattern. */
 .m-course-status{font-family:var(--mono);font-size:12px;line-height:1.4;color:var(--mute-2);margin-top:8px;min-height:16px}
 .m-course-status.is-error{color:#a8352a}

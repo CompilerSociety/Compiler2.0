@@ -147,6 +147,10 @@
           <button class="m-seg-btn is-active" id="m-seg-today" role="tab" aria-selected="true" type="button">Today</button>
           <button class="m-seg-btn" id="m-seg-week" role="tab" aria-selected="false" type="button">Week</button>
         </div>
+        <!-- My bus: next pick-up at the student's stop and next departure from
+             uni. Filled by renderBusCard() in js/mobile.js; hidden until the
+             schedule state is known so it never flashes the wrong state. -->
+        <button class="m-bus-card" id="m-bus-card" type="button" hidden></button>
         <button class="m-courses-btn" id="m-courses-btn" type="button">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
           <span class="m-courses-btn-copy">
@@ -237,6 +241,12 @@
       </section>
 
       <!-- Profile -->
+      <!-- My bus -->
+      <section class="m-screen" id="m-bus">
+        <button class="m-back" id="m-bus-back" type="button">&lsaquo; Today</button>
+        <div id="m-bus-out"></div>
+      </section>
+
       <!-- Upcoming events -->
       <section class="m-screen" id="m-events">
         <div id="m-events-out"></div>

@@ -92,6 +92,7 @@
 .m-toast{left:50%;right:auto;bottom:32px;transform:translateX(-50%);min-width:240px;max-width:480px}
 .m-courses-btn{max-width:460px}
 #m-today .m-courses-btn{display:inline-flex;margin-right:10px}
+.m-bus-card{max-width:460px}
 
 /* Today: the live banner sits beside its list on wide screens. */
 .m-now{max-width:640px}

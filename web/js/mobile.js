@@ -45,7 +45,7 @@
 
   const TAB_ROUTES=['today','lookup','rooms','faculty','exams'];
   const TITLES={today:'Today',lookup:'Lookup',rooms:'Free rooms',faculty:'Faculty',
-                facdetail:'Faculty',exams:'Exams',events:'Events',profile:'Profile'};
+                facdetail:'Faculty',exams:'Exams',events:'Events',bus:'My bus',profile:'Profile'};
 
   // Starts on the splash and stays there until start() has read the stored
   // profile and worked out where to land, so no screen is shown speculatively.
@@ -207,7 +207,7 @@
     $('m-manual').classList.toggle('on',manual);
     $('m-register').classList.toggle('on',registering);
     $('m-main').classList.toggle('on',!signin&&!onboarding&&!manual&&!registering);
-    const inner=['today','lookup','rooms','faculty','facdetail','exams','events','profile'];
+    const inner=['today','lookup','rooms','faculty','facdetail','exams','events','bus','profile'];
     if(signin||onboarding||manual||registering){
       if(manual) renderManual();
       if(registering) renderRegister();
@@ -250,6 +250,7 @@
     else if(route==='facdetail') renderFacDetail();
     else if(route==='exams') renderExams();
     else if(route==='events') renderEvents();
+    else if(route==='bus') renderBus();
     else if(route==='profile') renderProfile();
     showDarkModeTipOnce();
   }
@@ -764,6 +765,7 @@
 
   function renderToday(){
     updateFriendsButton();
+    renderBusCard();
     const todayPane=$('m-today-pane');
     const weekPane=$('m-week-pane');
     $('m-seg-today').classList.toggle('is-active',!weekMode);
@@ -1592,6 +1594,172 @@
       if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(email).then(done,()=>toast('Could not copy'));
       else done();
     });
+  }
+
+  /* ══ MY BUS ════════════════════════════════════════════════════════
+     Frontend only. The schedule changes daily, so it will come from a
+     backend; until BUS_API is set the app has no real times and says so
+     ("coming soon") instead of inventing any. A demo schedule can be switched
+     on for previews with ?busdemo=1 (and off with ?busdemo=0).
+
+     Shape the backend should serve (all times Islamabad, 24-hour "HH:MM"):
+       { date:'YYYY-MM-DD', updated_at:'ISO', notice:'optional, all routes',
+         routes:[{ id:'r1', name:'Route 1 · Saddar', notice:'optional',
+                   from_uni:['15:30','17:30'],        // leaves the university
+                   stops:[{ name:'Committee Chowk',
+                            to_uni:['06:58','07:58'] // reaches this stop, heading to uni
+                            // from_uni:[...] optional: overrides the route's
+                            // time for when the bus reaches THIS stop on the way back
+                          }] }] }                                                 */
+  const BUS_API=null; // set to '/api/bus' once the backend serves today's schedule
+  const BUS_KEY='vtable_bus';
+  const bus={data:null,state:'unknown',loadedAt:0,loading:null};
+  function busPick(){ try{ return JSON.parse(localStorage.getItem(BUS_KEY)||'null'); }catch(e){ return null; } }
+  function saveBusPick(v){ try{ if(v) localStorage.setItem(BUS_KEY,JSON.stringify(v)); else localStorage.removeItem(BUS_KEY); }catch(e){} }
+  function busDemo(){
+    try{
+      const q=new URLSearchParams(location.search).get('busdemo');
+      if(q==='1') localStorage.setItem('vtable_bus_demo','1');
+      if(q==='0') localStorage.removeItem('vtable_bus_demo');
+      return localStorage.getItem('vtable_bus_demo')==='1';
+    }catch(e){ return false; }
+  }
+  function demoBus(){
+    const hm=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
+    const route=(id,name,stops,first)=>({id,name,from_uni:[hm(15*60+30),hm(17*60+30)],
+      stops:stops.map((s,i)=>({name:s,to_uni:[hm(first+i*9),hm(first+i*9+75)]}))});
+    return {date:campusDateKey(),updated_at:new Date().toISOString(),
+      routes:[
+        route('r1','Route 1 · Saddar',['Saddar','Committee Chowk','Chandni Chowk','Faizabad'],6*60+40),
+        route('r2','Route 2 · G-11',['G-11 Markaz','G-10 Markaz','G-9 Markaz','Zero Point'],7*60+5),
+        route('r3','Route 3 · Bahria',['Bahria Phase 7','Bahria Phase 4','Rawal Dam','Express Chowk'],6*60+25)
+      ]};
+  }
+  function loadBus(){
+    if(busDemo()) return Promise.resolve(demoBus());
+    if(!BUS_API) return Promise.resolve(null);
+    if(bus.data&&Date.now()-bus.loadedAt<300000) return Promise.resolve(bus.data);
+    return fetch(BUS_API,{cache:'no-store'})
+      .then(r=>{ if(!r.ok) throw new Error('bus'); return r.json(); })
+      .then(d=>{ if(!d||!Array.isArray(d.routes)||!d.routes.length) return null; bus.data=d; bus.loadedAt=Date.now(); return d; })
+      .catch(()=>null);
+  }
+  // Resolves once; every caller re-renders when the answer is in.
+  function ensureBus(){
+    if(bus.loading) return bus.loading;
+    bus.loading=loadBus().then(d=>{ bus.data=d; bus.state=d?'ready':'none'; })
+      .then(()=>{ bus.loading=null; refreshBus(); },()=>{ bus.loading=null; });
+    return bus.loading;
+  }
+  function refreshBus(){
+    if(route==='today') renderBusCard();
+    if(route==='bus') renderBus();
+  }
+  const clockMin=t=>{ const m=String(t||'').match(/^(\d{1,2}):(\d{2})$/); return m?Number(m[1])*60+Number(m[2]):null; };
+  // The student's saved route + stop, with its pick-up and departure times.
+  function busSelection(){
+    const pick=busPick();
+    if(!pick||!bus.data) return null;
+    const r=bus.data.routes.find(x=>x.id===pick.route);
+    const s=r&&(r.stops||[]).find(x=>x.name===pick.stop);
+    if(!r||!s) return null;
+    const list=a=>(a||[]).map(clockMin).filter(m=>m!=null).sort((a,b)=>a-b);
+    return {route:r,stop:s,toUni:list(s.to_uni),fromUni:list(s.from_uni&&s.from_uni.length?s.from_uni:r.from_uni)};
+  }
+  // Minutes-to-go for the next time still ahead of now, or null once all have passed.
+  function nextBusIn(times){
+    const now=nowSeconds();
+    const t=times.find(m=>m*60>now);
+    return t==null?null:{min:t,secs:t*60-now};
+  }
+  function busAway(secs){ const m=Math.max(1,Math.round(secs/60)); return m>=60?`in ${Math.floor(m/60)}h ${m%60}m`:`in ${m} min`; }
+  const BUS_ICON='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6v6M15 6v6M2 12h19.6"/><path d="M18 18h3s.5-1.7.8-2.8c.1-.4.2-.8.2-1.2 0-.4-.1-.8-.2-1.2l-1.4-5C20.1 6.8 19.1 6 18 6H4a2 2 0 0 0-2 2v10h3"/><circle cx="7" cy="18" r="2"/><path d="M9 18h5"/><circle cx="16" cy="18" r="2"/></svg>';
+
+  function renderBusCard(){
+    const card=$('m-bus-card');
+    if(!card) return;
+    if(bus.state==='unknown'){ card.hidden=true; ensureBus(); return; }
+    card.hidden=false;
+    const sel=bus.state==='ready'?busSelection():null;
+    card.classList.toggle('is-soon',bus.state!=='ready');
+    if(bus.state!=='ready'){
+      card.innerHTML=`${BUS_ICON}<span class="m-bus-copy"><span>My bus</span><small>Bus times are coming soon</small></span><span class="m-bus-tag">SOON</span>`;
+      card.setAttribute('aria-label','My bus. Bus times are coming soon.');
+      return;
+    }
+    if(!sel){
+      card.innerHTML=`${BUS_ICON}<span class="m-bus-copy"><span>Add your bus stop</span><small>See when your bus reaches you</small></span><span class="m-bus-go">Add &rsaquo;</span>`;
+      card.setAttribute('aria-label','Add your bus stop');
+      return;
+    }
+    const to=nextBusIn(sel.toUni), from=nextBusIn(sel.fromUni);
+    const nextIs=(to&&from)?(to.secs<=from.secs?'to':'from'):(to?'to':from?'from':'');
+    const col=(label,n,key)=>`<span class="m-bus-col${nextIs===key?' is-next':''}">
+        <small>${label}</small>
+        <b>${n?esc(examTimeLabel(n.min)):'—'}</b>
+        <em>${n?esc(busAway(n.secs)):'done today'}</em></span>`;
+    card.innerHTML=`<span class="m-bus-head">${BUS_ICON}<span>MY BUS · ${esc(sel.stop.name)}</span><span class="m-bus-go">Details &rsaquo;</span></span>
+      <span class="m-bus-cols">${col('Bus to uni',to,'to')}${col('Bus from uni',from,'from')}</span>`;
+    card.setAttribute('aria-label',`My bus at ${sel.stop.name}. To uni ${to?examTimeLabel(to.min):'done today'}. From uni ${from?examTimeLabel(from.min):'done today'}.`);
+  }
+
+  function renderBus(){
+    const out=$('m-bus-out');
+    if(bus.state==='unknown'){ out.innerHTML='<div class="m-empty">Loading bus times…</div>'; ensureBus(); return; }
+    if(bus.state!=='ready'){
+      out.innerHTML=`<div class="m-events-empty m-reveal">
+        <div class="m-events-art" aria-hidden="true">${BUS_ICON}</div>
+        <div class="m-kicker">COMING SOON</div>
+        <h2 class="m-events-title">Know when your bus is coming.</h2>
+        <p class="m-events-copy">Pick your route and stop once, and VTable will show when the bus reaches your stop on the way to uni and when it leaves uni for your route. Daily times will appear here as soon as they are published.</p>
+      </div>`;
+      return;
+    }
+    const data=bus.data, pick=busPick()||{};
+    const route=data.routes.find(r=>r.id===pick.route)||null;
+    const sel=busSelection();
+    const today=campusDateKey();
+    let html='';
+    if(data.date&&data.date!==today){
+      html+=`<div class="m-bus-warn" role="status">This schedule is for ${esc(paperDayLabel(data.date))}, not today. Times may have changed.</div>`;
+    }
+    if(data.notice) html+=`<div class="m-bus-warn" role="status">${esc(data.notice)}</div>`;
+    const chips=(items,attr,selected)=>items.map(o=>`<button class="m-chip${o.v===selected?' is-on':''}" ${attr}="${esc(o.v)}" type="button" aria-pressed="${o.v===selected}">${esc(o.t)}</button>`).join('');
+    html+=`<div class="m-lk-field"><div class="m-meta-row"><span>Route</span><b style="${route?'':'color:rgba(22,33,15,.35)'}">${esc(route?route.name:'—')}</b></div>
+      <div class="m-chip-row">${chips(data.routes.map(r=>({v:r.id,t:r.name})),'data-bus-route',route&&route.id)}</div></div>`;
+    if(route){
+      const stops=route.stops||[];
+      html+=`<div class="m-lk-field"><div class="m-meta-row"><span>Your stop</span><b style="${sel?'':'color:rgba(22,33,15,.35)'}">${esc(sel?sel.stop.name:'—')}</b></div>
+        <div class="m-chip-row">${chips(stops.map(s=>({v:s.name,t:s.name})),'data-bus-stop',pick.stop)}</div></div>`;
+      if(route.notice) html+=`<div class="m-bus-warn" role="status">${esc(route.notice)}</div>`;
+    }
+    if(sel){
+      const now=nowSeconds();
+      const nextTo=nextBusIn(sel.toUni), nextFrom=nextBusIn(sel.fromUni);
+      const block=(title,sub,times,nxt)=>`<div class="m-section-label">${esc(title)}</div>
+        <div class="m-bus-times" aria-label="${esc(title)}">${times.length?times.map(m=>{
+          const past=m*60<=now, isNext=nxt&&nxt.min===m;
+          return `<span class="m-bus-time${past?' is-past':''}${isNext?' is-next':''}">${esc(examTimeLabel(m))}${isNext?`<small>${esc(busAway(nxt.secs))}</small>`:''}</span>`;
+        }).join(''):'<span class="m-caption">No times published.</span>'}</div>
+        <div class="m-caption">${esc(sub)}</div>`;
+      html+=block('Bus to uni',`Reaches ${sel.stop.name} on the way to the university.`,sel.toUni,nextTo);
+      html+=block('Bus from uni',`Leaves the university for ${sel.route.name}.`,sel.fromUni,nextFrom);
+      html+='<button class="m-btn-ghost m-bus-clear" id="m-bus-clear" type="button">Remove my stop</button>';
+    }else if(route){
+      html+='<div class="m-empty">Pick your stop to see your bus times.</div>';
+    }else{
+      html+='<div class="m-empty">Pick your route, then your stop.</div>';
+    }
+    out.innerHTML=html;
+    out.querySelectorAll('[data-bus-route]').forEach(b=>b.addEventListener('click',()=>{
+      const id=b.dataset.busRoute;
+      saveBusPick({route:id,stop:pick.route===id?pick.stop:''}); renderBus();
+    }));
+    out.querySelectorAll('[data-bus-stop]').forEach(b=>b.addEventListener('click',()=>{
+      saveBusPick({route:route.id,stop:b.dataset.busStop}); renderBus();
+    }));
+    const clr=$('m-bus-clear');
+    if(clr) clr.addEventListener('click',()=>{ saveBusPick(null); renderBus(); toast('Bus stop removed'); });
   }
 
   /* ══ EVENTS ════════════════════════════════════════════════════════
@@ -3132,6 +3300,8 @@
     // more discoverable way to reach it.
     $('m-bell-btn').addEventListener('click',()=>go('profile'));
     $('m-events-btn').addEventListener('click',()=>go('events'));
+    $('m-bus-card').addEventListener('click',()=>go('bus'));
+    $('m-bus-back').addEventListener('click',()=>go('today'));
     wireArcade();
     wireCoursesSheet();
     wireFriends();
@@ -3166,6 +3336,8 @@
       }
     },1000);
     setInterval(()=>{ if(route==='today'&&!weekMode) tickBanner(); },1000);
+    // Bus countdowns are minute-level, so a half-minute refresh is plenty.
+    setInterval(()=>{ if(bus.state==='ready') refreshBus(); },30000);
   }
 
   function start(){
@@ -3188,7 +3360,7 @@
     // instead (desktop guests keep their landing on Today). No minimum splash
     // time: the app opens the moment this script has run.
     const home=(!profile()&&skipped()&&!DESK.matches)?'lookup':'today';
-    route=(r&&['today','lookup','rooms','faculty','exams','events','profile','signin'].includes(r))?r:home;
+    route=(r&&['today','lookup','rooms','faculty','exams','events','bus','profile','signin'].includes(r))?r:home;
     render();
     if(!profile()) restoreSigninCode();
     // The account's saved profile replaced the local one (new device, after a
