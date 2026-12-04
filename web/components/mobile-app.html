@@ -147,10 +147,6 @@
           <button class="m-seg-btn is-active" id="m-seg-today" role="tab" aria-selected="true" type="button">Today</button>
           <button class="m-seg-btn" id="m-seg-week" role="tab" aria-selected="false" type="button">Week</button>
         </div>
-        <!-- My bus: next pick-up at the student's stop and next departure from
-             uni. Filled by renderBusCard() in js/mobile.js; hidden until the
-             schedule state is known so it never flashes the wrong state. -->
-        <button class="m-bus-card" id="m-bus-card" type="button" hidden></button>
         <button class="m-courses-btn" id="m-courses-btn" type="button">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
           <span class="m-courses-btn-copy">
@@ -162,12 +158,6 @@
         <button class="m-courses-btn" id="m-friends-btn" type="button" hidden>
           <span class="m-courses-btn-copy"><span>My Friends</span><small>View your friends' weekly timetables</small></span>
           <span class="m-courses-btn-count" id="m-friends-count"></span>
-        </button>
-        <!-- Find a project partner (design preview, no backend yet). -->
-        <button class="m-courses-btn" id="m-partner-btn" type="button">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-          <span class="m-courses-btn-copy"><span>Find a project partner</span><small>Team up for your next course project</small></span>
-          <span class="m-bus-tag">PREVIEW</span>
         </button>
         <div id="m-today-pane" role="status" aria-live="polite"></div>
         <div id="m-week-pane" hidden></div>
@@ -249,7 +239,6 @@
       <!-- Profile -->
       <!-- Find a project partner -->
       <section class="m-screen" id="m-partner">
-        <button class="m-back" id="m-partner-back" type="button">&lsaquo; Today</button>
         <div id="m-partner-out"></div>
       </section>
 
@@ -284,6 +273,10 @@
       <button class="m-tab" data-route="lookup" type="button">
         <span class="m-tab-pill"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg></span>
         <span class="m-tab-label">Lookup</span>
+      </button>
+      <button class="m-tab" data-route="partner" type="button">
+        <span class="m-tab-pill"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
+        <span class="m-tab-label">Partner</span>
       </button>
       <button class="m-tab" data-route="rooms" type="button">
         <span class="m-tab-pill"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/></svg></span>

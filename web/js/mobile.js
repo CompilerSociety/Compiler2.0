@@ -769,7 +769,6 @@
 
   function renderToday(){
     updateFriendsButton();
-    renderBusCard();
     const todayPane=$('m-today-pane');
     const weekPane=$('m-week-pane');
     $('m-seg-today').classList.toggle('is-active',!weekMode);
@@ -1717,7 +1716,6 @@
     return bus.loading;
   }
   function refreshBus(){
-    if(route==='today') renderBusCard();
     if(route==='bus') renderBus();
   }
   const clockMin=t=>{ const m=String(t||'').match(/^(\d{1,2}):(\d{2})$/); return m?Number(m[1])*60+Number(m[2]):null; };
@@ -1739,34 +1737,6 @@
   }
   function busAway(secs){ const m=Math.max(1,Math.round(secs/60)); return m>=60?`in ${Math.floor(m/60)}h ${m%60}m`:`in ${m} min`; }
   const BUS_ICON='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6v6M15 6v6M2 12h19.6"/><path d="M18 18h3s.5-1.7.8-2.8c.1-.4.2-.8.2-1.2 0-.4-.1-.8-.2-1.2l-1.4-5C20.1 6.8 19.1 6 18 6H4a2 2 0 0 0-2 2v10h3"/><circle cx="7" cy="18" r="2"/><path d="M9 18h5"/><circle cx="16" cy="18" r="2"/></svg>';
-
-  function renderBusCard(){
-    const card=$('m-bus-card');
-    if(!card) return;
-    if(bus.state==='unknown'){ card.hidden=true; ensureBus(); return; }
-    card.hidden=false;
-    const sel=bus.state==='ready'?busSelection():null;
-    card.classList.toggle('is-soon',bus.state!=='ready');
-    if(bus.state!=='ready'){
-      card.innerHTML=`${BUS_ICON}<span class="m-bus-copy"><span>My bus</span><small>Bus times are coming soon</small></span><span class="m-bus-tag">SOON</span>`;
-      card.setAttribute('aria-label','My bus. Bus times are coming soon.');
-      return;
-    }
-    if(!sel){
-      card.innerHTML=`${BUS_ICON}<span class="m-bus-copy"><span>Add your bus stop</span><small>See when your bus reaches you</small></span><span class="m-bus-go">Add &rsaquo;</span>`;
-      card.setAttribute('aria-label','Add your bus stop');
-      return;
-    }
-    const to=nextBusIn(sel.toUni), from=nextBusIn(sel.fromUni);
-    const nextIs=(to&&from)?(to.secs<=from.secs?'to':'from'):(to?'to':from?'from':'');
-    const col=(label,n,key)=>`<span class="m-bus-col${nextIs===key?' is-next':''}">
-        <small>${label}</small>
-        <b>${n?esc(examTimeLabel(n.min)):'—'}</b>
-        <em>${n?esc(busAway(n.secs)):'done today'}</em></span>`;
-    card.innerHTML=`<span class="m-bus-head">${BUS_ICON}<span>MY BUS · ${esc(sel.stop.name)}</span><span class="m-bus-go">Details &rsaquo;</span></span>
-      <span class="m-bus-cols">${col('Bus to uni',to,'to')}${col('Bus from uni',from,'from')}</span>`;
-    card.setAttribute('aria-label',`My bus at ${sel.stop.name}. To uni ${to?examTimeLabel(to.min):'done today'}. From uni ${from?examTimeLabel(from.min):'done today'}.`);
-  }
 
   function renderBus(){
     const out=$('m-bus-out');
@@ -3363,9 +3333,6 @@
     // in Profile (avatar button).
     $('m-bus-btn').addEventListener('click',()=>go('bus'));
     $('m-events-btn').addEventListener('click',()=>go('events'));
-    $('m-bus-card').addEventListener('click',()=>go('bus'));
-    $('m-partner-btn').addEventListener('click',()=>go('partner'));
-    $('m-partner-back').addEventListener('click',()=>go('today'));
     $('m-bus-back').addEventListener('click',()=>go('today'));
     wireArcade();
     wireCoursesSheet();
