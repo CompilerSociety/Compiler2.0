@@ -4269,6 +4269,12 @@ function examCourseNamesMatch(left,right){
   const aw=words(left),bw=words(right);
   const hasLab=list=>list.some(word=>/^LAB(ORATORY)?$/.test(word));
   if(hasLab(aw)!==hasLab(bw)) return false;
+  // "OOP Lab" vs "Object Oriented Programming Lab": once both sides agree on
+  // being a lab, compare the abbreviation against the full name without "Lab".
+  const core=list=>list.filter(word=>!/^LAB(ORATORY)?$/.test(word));
+  const ac=core(aw),bc=core(bw);
+  if(ac.length===1&&bc.length>1&&ac[0].length>=2&&ac[0]===bc.map(word=>word[0]).join('')) return true;
+  if(bc.length===1&&ac.length>1&&bc[0].length>=2&&bc[0]===ac.map(word=>word[0]).join('')) return true;
   if(aw.length===1&&bw.length>1&&a.length>=2&&a===bw.map(word=>word[0]).join('')) return true;
   if(bw.length===1&&aw.length>1&&b.length>=2&&b===aw.map(word=>word[0]).join('')) return true;
   return aw.length>1&&aw.length===bw.length&&aw.every((word,index)=>{
