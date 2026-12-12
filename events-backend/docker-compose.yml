@@ -1,0 +1,31 @@
+# Local development: MySQL + the API. Login codes are printed to the API log.
+services:
+  db:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: vtable_events
+      MYSQL_USER: vtable_events
+      MYSQL_PASSWORD: dev-password-only
+      MYSQL_ROOT_PASSWORD: dev-root-only
+    ports: ["3306:3306"]
+    volumes: [db:/var/lib/mysql]
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1"]
+      interval: 5s
+      retries: 20
+
+  api:
+    build: .
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      DATABASE_URL: mysql://vtable_events:dev-password-only@db:3306/vtable_events
+      PUBLIC_BASE_URL: http://localhost:8080
+      PORTAL_ORIGINS: http://localhost:5173
+      DEV_LOG_OTP: "true"
+    ports: ["8080:8080"]
+    volumes: [uploads:/app/uploads]
+
+volumes:
+  db:
+  uploads:

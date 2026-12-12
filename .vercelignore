@@ -3,3 +3,6 @@
 api/test.js
 api/profile.py
 api/__pycache__
+
+# Societies events API (Rust) deploys separately, not on Vercel.
+events-backend
