@@ -6,3 +6,4 @@ api/__pycache__
 
 # Societies events API (Rust) deploys separately, not on Vercel.
 events-backend
+AWS
