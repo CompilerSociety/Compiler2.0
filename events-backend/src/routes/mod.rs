@@ -17,7 +17,7 @@ use tower_http::{
     trace::TraceLayer,
 };
 
-use crate::{state::AppState, validate::MAX_POSTER_BYTES};
+use crate::{bus, state::AppState, validate::MAX_POSTER_BYTES};
 
 pub fn router(state: AppState) -> Router {
     // Anyone (VTable included) may read public data from any origin.
@@ -39,7 +39,24 @@ pub fn router(state: AppState) -> Router {
         .route("/api/health", get(public::health))
         .route("/api/events", get(public::list))
         .route("/api/events/{id}", get(public::detail))
+        .route("/api/bus", get(bus::public_bus))
         .layer(public_cors.clone());
+
+    // Server-to-server: Meta calls the webhook, admins use a token from a script.
+    // No browser CORS on purpose.
+    let bus_private = Router::new()
+        .route("/webhooks/whatsapp", get(bus::whatsapp_verify).post(bus::whatsapp_receive))
+        .layer(DefaultBodyLimit::max(256 * 1024))
+        .merge(
+            Router::new()
+                .route("/api/admin/bus/upload", post(bus::admin_upload))
+                .layer(DefaultBodyLimit::max(bus::whatsapp::MAX_IMAGE_BYTES + 64 * 1024)),
+        )
+        .merge(
+            Router::new()
+                .route("/api/admin/bus/schedule", post(bus::admin_manual))
+                .route("/api/admin/bus/ingests", get(bus::admin_ingests)),
+        );
 
     let posters = Router::new()
         .nest_service("/posters", ServeDir::new(&state.cfg.upload_dir))
@@ -74,6 +91,7 @@ pub fn router(state: AppState) -> Router {
     Router::new()
         .merge(public)
         .merge(posters)
+        .merge(bus_private)
         .merge(society)
         .layer(DefaultBodyLimit::max(64 * 1024))
         .layer(SetResponseHeaderLayer::if_not_present(

@@ -21,6 +21,7 @@ pub enum AppError {
     NotFound,
     #[error("{0}")]
     PayloadTooLarge(String),
+
     #[error("internal error")]
     Internal(String),
 }

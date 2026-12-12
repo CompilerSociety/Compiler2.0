@@ -1,7 +1,9 @@
-# VTable events API
+# VTable events and bus API
 
-Backend for the societies event portal. Societies sign in to a separately
-deployed portal and post their events; VTable reads the public list.
+Backend for two VTable features, deployed separately from the VTable site:
+
+- **Societies event portal.** Societies sign in to a separately deployed portal and post their events; VTable reads the public list.
+- **Bus schedule.** The daily timetable arrives as a picture on WhatsApp, Gemini reads it, and VTable's My bus screen shows the result (see [Bus schedule](#bus-schedule)).
 
 - Rust (axum + sqlx), MySQL 8 (MariaDB 10.6+ also works)
 - Its own database, separate from VTable's MongoDB
@@ -131,6 +133,89 @@ Event fields:
 | `status` | `published` (default) or `cancelled` |
 
 A society can have at most 100 upcoming events.
+
+## Bus schedule
+
+The bus times change every day, so nobody types them in. Someone sends the
+timetable picture to the WhatsApp number, and a few seconds later it is on VTable.
+
+```
+WhatsApp picture ─▶ POST /webhooks/whatsapp ─▶ download picture ─▶ Gemini reads it
+                                                                        │
+VTable My bus screen ◀── GET /api/bus ◀── MySQL ◀── checked and cleaned ◀┘
+```
+
+### What gets stored
+
+Gemini's answer is never trusted. It is parsed, then each route, stop and time
+is cleaned: times become 24-hour `HH:MM`, duplicates are dropped, names are
+length-limited, and stops with no times are removed. If nothing usable is left,
+the picture is rejected and the previous schedule stays up. A schedule whose
+date is more than 3 days from today is treated as a misread and filed under today.
+
+If a day's schedule is posted twice, the later one wins. `GET /api/bus` returns
+today's schedule, or the latest earlier one if today's has not arrived yet (the
+app then shows its "schedule is for another day" warning). Old schedules are
+deleted after 60 days.
+
+### `GET /api/bus` (public, any origin)
+
+```json
+{
+  "date": "2026-12-14",
+  "updated_at": "2026-12-14T02:31:07.000Z",
+  "notice": "Route 3 is running late",
+  "routes": [{
+    "id": "route-1-saddar",
+    "name": "Route 1 - Saddar",
+    "notice": null,
+    "from_uni": ["15:30", "17:30"],
+    "stops": [{ "name": "Committee Chowk", "to_uni": ["06:58", "07:58"] }]
+  }]
+}
+```
+
+This is exactly what VTable's `BUS_API` placeholder in `web/js/mobile.js`
+expects. Set it to this URL (`.../api/bus`) when the API is live. With no
+schedule yet it returns `"routes": []`, which the app shows as "coming soon".
+`to_uni` is when the bus reaches a stop on the way to uni; `from_uni` on a route
+is when it leaves uni. A stop only gets its own `from_uni` if the picture gave
+that stop a separate return time.
+
+### Connecting WhatsApp (when you are ready)
+
+1. In Meta for Developers, create an app and add the **WhatsApp** product.
+2. Under WhatsApp → Configuration, set the webhook URL to
+   `https://<your API>/webhooks/whatsapp`, and the verify token to the same
+   string as `WHATSAPP_VERIFY_TOKEN`. Subscribe to the **messages** field.
+3. Copy the app secret (App settings → Basic) into `WHATSAPP_APP_SECRET`.
+4. Create a permanent access token for a system user and put it in `WHATSAPP_ACCESS_TOKEN`.
+5. Put the phone numbers allowed to post (digits only, with country code) in `WHATSAPP_ALLOWED_SENDERS`.
+6. Put a Gemini key in `GEMINI_API_KEY`.
+
+The Cloud API cannot join WhatsApp groups. Whoever posts the schedule sends the
+picture straight to the business number (a photo, or a photo sent as a file).
+
+Protections: every webhook call must carry a valid Meta signature; pictures
+from numbers that are not on the allow list are ignored; each WhatsApp message
+is processed once even if Meta redelivers it; at most 30 pictures are read per
+hour; downloads are size-limited and only taken from Meta's own domains; the
+Gemini key travels in a header and never appears in logs.
+
+### Admin endpoints
+
+Enabled only when `BUS_ADMIN_TOKEN` (32+ characters) is set. Send it as
+`Authorization: Bearer <token>`.
+
+| Method | Path | |
+|---|---|---|
+| POST | `/api/admin/bus/upload` | multipart, picture in field `image`. Same path as WhatsApp. Returns the cleaned schedule. |
+| POST | `/api/admin/bus/schedule` | JSON schedule (`schedule_date`, `notice`, `routes[]`), for when a picture cannot be read. Same cleaning rules. |
+| GET | `/api/admin/bus/ingests` | The last 50 pictures received and whether each worked. Sender numbers are shown as the last 4 digits only. |
+
+```powershell
+curl.exe -X POST https://<api>/api/admin/bus/upload -H "Authorization: Bearer $env:BUS_ADMIN_TOKEN" -F "image=@timetable.jpg"
+```
 
 ## Deploying
 

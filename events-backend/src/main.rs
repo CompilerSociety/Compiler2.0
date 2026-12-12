@@ -1,4 +1,5 @@
 mod auth;
+mod bus;
 mod cli;
 mod config;
 mod error;
@@ -68,11 +69,37 @@ async fn serve(cfg: Config, db: sqlx::MySqlPool) -> Result<(), String> {
     let dummy_hash = auth::hash_password(auth::random_password()).await.map_err(|e| e.to_string())?;
     let mailer = Mailer::new(&cfg)?;
     let bind_addr = cfg.bind_addr;
+    let http = reqwest::Client::builder()
+        .user_agent("vtable-events-api")
+        .build()
+        .map_err(|e| format!("cannot build the HTTP client: {e}"))?;
+    let gemini = cfg
+        .bus
+        .gemini
+        .clone()
+        .map(|g| Arc::new(bus::gemini::GeminiClient::new(g, http.clone())));
+    let graph = cfg
+        .bus
+        .whatsapp
+        .as_ref()
+        .and_then(|w| bus::whatsapp::GraphClient::new(w, http.clone()))
+        .map(Arc::new);
+    if cfg.bus.whatsapp.is_some() && graph.is_none() {
+        tracing::warn!("WhatsApp webhook is on but WHATSAPP_ACCESS_TOKEN is not set: pictures cannot be downloaded.");
+    }
+    if cfg.bus.whatsapp.as_ref().is_some_and(|w| w.allowed_senders.is_empty()) {
+        tracing::warn!("WHATSAPP_ALLOWED_SENDERS is empty: every WhatsApp message will be ignored.");
+    }
+    if cfg.bus.whatsapp.is_some() && gemini.is_none() {
+        tracing::warn!("GEMINI_API_KEY is not set: pictures cannot be read.");
+    }
     let state = AppState {
         db: db.clone(),
         cfg: Arc::new(cfg),
         mailer: Arc::new(mailer),
         dummy_hash: Arc::new(dummy_hash),
+        gemini,
+        graph,
     };
 
     tokio::spawn(cleanup_loop(db));
@@ -103,5 +130,6 @@ async fn cleanup_loop(db: sqlx::MySqlPool) {
                 tracing::warn!("cleanup failed: {e}");
             }
         }
+        bus::store::prune_old(&db).await;
     }
 }

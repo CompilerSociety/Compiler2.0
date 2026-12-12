@@ -10,6 +10,34 @@ pub struct SmtpConfig {
 }
 
 #[derive(Clone, Debug)]
+pub struct GeminiConfig {
+    pub api_key: String,
+    pub model: String,
+    pub base_url: String,
+}
+
+#[derive(Clone, Debug)]
+pub struct WhatsappConfig {
+    /// The string typed into Meta's "verify token" box when adding the webhook.
+    pub verify_token: String,
+    /// Used to check that each webhook call really comes from Meta.
+    pub app_secret: String,
+    /// Needed to download the pictures people send.
+    pub access_token: Option<String>,
+    /// Only these phone numbers (digits only) may post schedules.
+    pub allowed_senders: Vec<String>,
+    pub graph_base_url: String,
+    pub graph_version: String,
+}
+
+#[derive(Clone, Debug)]
+pub struct BusConfig {
+    pub admin_token: Option<String>,
+    pub gemini: Option<GeminiConfig>,
+    pub whatsapp: Option<WhatsappConfig>,
+}
+
+#[derive(Clone, Debug)]
 pub struct Config {
     pub database_url: String,
     pub bind_addr: SocketAddr,
@@ -20,6 +48,7 @@ pub struct Config {
     pub dev_log_otp: bool,
     pub session_ttl_hours: i64,
     pub otp_ttl_minutes: i64,
+    pub bus: BusConfig,
 }
 
 fn var(name: &str) -> Option<String> {
@@ -72,6 +101,47 @@ impl Config {
                 from: var("SMTP_FROM").ok_or("SMTP_FROM is required with SMTP_HOST")?,
             }),
         };
+        let bus = BusConfig {
+            admin_token: match var("BUS_ADMIN_TOKEN") {
+                None => None,
+                Some(t) if t.len() >= 32 => Some(t),
+                Some(_) => return Err("BUS_ADMIN_TOKEN must be at least 32 characters".into()),
+            },
+            gemini: var("GEMINI_API_KEY").map(|api_key| GeminiConfig {
+                api_key,
+                model: var("GEMINI_MODEL").unwrap_or_else(|| "gemini-2.5-flash".into()),
+                base_url: var("GEMINI_BASE_URL")
+                    .unwrap_or_else(|| "https://generativelanguage.googleapis.com".into())
+                    .trim_end_matches('/')
+                    .to_string(),
+            }),
+            whatsapp: match (var("WHATSAPP_VERIFY_TOKEN"), var("WHATSAPP_APP_SECRET")) {
+                (Some(verify_token), Some(app_secret)) => Some(WhatsappConfig {
+                    verify_token,
+                    app_secret,
+                    access_token: var("WHATSAPP_ACCESS_TOKEN"),
+                    allowed_senders: var("WHATSAPP_ALLOWED_SENDERS")
+                        .unwrap_or_default()
+                        .split(',')
+                        .map(|n| n.chars().filter(char::is_ascii_digit).collect::<String>())
+                        .filter(|n| !n.is_empty())
+                        .collect(),
+                    graph_base_url: var("GRAPH_BASE_URL")
+                        .unwrap_or_else(|| "https://graph.facebook.com".into())
+                        .trim_end_matches('/')
+                        .to_string(),
+                    graph_version: var("GRAPH_API_VERSION").unwrap_or_else(|| "v21.0".into()),
+                }),
+                (None, None) => None,
+                _ => {
+                    return Err(
+                        "Set both WHATSAPP_VERIFY_TOKEN and WHATSAPP_APP_SECRET to enable the WhatsApp webhook"
+                            .into(),
+                    );
+                }
+            },
+        };
+
         Ok(Config {
             database_url,
             bind_addr,
@@ -82,6 +152,7 @@ impl Config {
             dev_log_otp,
             session_ttl_hours: parse("SESSION_TTL_HOURS", 12)?,
             otp_ttl_minutes: parse("OTP_TTL_MINUTES", 10)?,
+            bus,
         })
     }
 }
