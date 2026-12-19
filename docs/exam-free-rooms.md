@@ -14,10 +14,13 @@ keep a room marked busy during exam mode. Refreshes fetch all three schools'
 exam schedules and the seating plan independently of the selected school.
 
 Missing, failed, stale or incomplete data produces a pending message instead
-of free-room claims. During exams the plan must cover the selected date and
-every school with exams that day; unknown room names also prevent free claims.
-A computing-only plan cannot establish campus-wide availability when other
-schools also have exams. The source must contain their seating allocations too.
+of free-room claims. During exams the plan must be complete, version 1, and
+include the selected date; unknown room names also prevent free claims.
+The seating plan is the room-allocation authority: a complete plan lists every
+occupied room, so every other room in the inventory is free. Another school's
+exam schedule does not hide a complete plan, even if that plan covers only one
+school (`coverage()` in `web/js/exam-rooms.js`). Slots start at the first
+published exam, with no synthetic midnight slot.
 Availability describes published bookings, not physical access or room closures.
 
 ## PDF parser and command

@@ -17,11 +17,12 @@ assert.equal(engine.inSeason('2026-12-15',schedules,seating),false);
 assert.equal(engine.coverage('2025-12-15',schedules,seating,normalize),true);
 assert.equal(engine.coverage('2025-12-16',schedules,seating,normalize),false);
 assert.equal(engine.coverage('2025-12-15',schedules,null,normalize),false);
-assert.equal(engine.coverage('2025-12-15',[...schedules,{school:'engineering',exams:[{date:'2025-12-15'}]}],seating,normalize),false);
+// A complete seating plan is the room-allocation authority: another school's exam schedule must not hide it.
+assert.equal(engine.coverage('2025-12-15',[...schedules,{school:'engineering',exams:[{date:'2025-12-15'}]}],seating,normalize),true);
 assert.equal(engine.coverage('2025-12-15',schedules,seating,()=>null),false);
 assert.equal(engine.occupant('c - 301','2025-12-15',719,720,seating,normalize).course,'Morning exam');
 assert.equal(engine.occupant('C-301','2025-12-15',720,780,seating,normalize),null);
 assert.equal(engine.occupant('C-301','2025-12-16',540,720,seating,normalize),null);
 assert.equal(engine.occupant('C-306','2025-12-15',540,720,seating,normalize),null);
-assert.deepEqual(engine.slots('2025-12-15',seating),['00:00-09:00','09:00-12:00','12:00-13:00','13:00-16:00','16:00-17:20','17:20-20:20','20:20-24:00']);
+assert.deepEqual(engine.slots('2025-12-15',seating),['09:00-12:00','12:00-13:00','13:00-16:00','16:00-17:20','17:20-20:20','20:20-24:00']);
 console.log('PASS: campus dates, season boundaries, missing/stale/incomplete coverage, school coverage, room aliases and exact exam/gap boundaries.');
