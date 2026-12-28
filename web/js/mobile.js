@@ -1928,7 +1928,7 @@
             <span class="m-exam-mon">${d?d.toLocaleDateString('en-GB',{month:'short'}):''}</span></div>
           <div class="m-exam-main">
             <div class="m-exam-name">${esc(e.course||e.code||'Show-up')}</div>
-            <div class="m-exam-meta">${esc(e.time||'—')} · ${esc(e.venue||'—')}${e.teacher?' · '+esc(e.teacher):''}</div>
+            <div class="m-exam-meta">${e.time||e.venue?`${esc(e.time||'Time TBA')} · ${esc(e.venue||'Venue TBA')}`:'Time and venue TBA'} · Sec ${esc((e.sections[ex.dept]||[]).join(', '))}${e.teacher?' · '+esc(e.teacher):''}</div>
           </div>
         </div>`;
       }).join('')+'</div>';

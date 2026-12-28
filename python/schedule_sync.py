@@ -37,7 +37,12 @@ def parse_attachment(payload, filename, kind, subject=""):
             raise ValueError(f"Incomplete seating PDF: {occupancy.get('errors', [])}")
         docs = {"seating/plan": document}
     else:
-        fn = parser.parse_exam_schedule_workbook if kind == "exams" else parser.parse_showup_schedule_workbook
+        if kind == "exams":
+            fn = parser.parse_exam_schedule_workbook
+        elif filename.lower().endswith(".pdf"):
+            fn = parser.parse_showup_schedule_pdf
+        else:
+            fn = parser.parse_showup_schedule_workbook
         docs = {f"{kind}/{school}": doc for school, doc in fn(payload, subject or filename, filename).items()}
     validate(docs)
     return docs
@@ -51,11 +56,20 @@ def validate(docs):
         if not rows or doc.get("count") != len(rows):
             raise ValueError(f"{key}: empty document or incorrect count")
         for index, row in enumerate(rows):
+            if key.startswith("showup/"):
+                # The school publishes sections first and fills in the date, time
+                # and venue later, so blanks are real "to be announced" slots.
+                if not all(row.get(field) for field in ("code", "course", "batch", "sections")):
+                    raise ValueError(f"{key}: row {index + 1} missing required fields")
+                if not row.get("date"):
+                    continue
             date = row.get("date") or doc.get("exam_date")
             try:
                 datetime.strptime(date or "", "%Y-%m-%d")
             except ValueError:
                 raise ValueError(f"{key}: row {index + 1} has no valid date") from None
+            if key.startswith("showup/"):
+                continue
             required = ("nuid", "seat", "time") if key.startswith("seating/") else ("course", "time")
             if any(not row.get(field) for field in required):
                 raise ValueError(f"{key}: row {index + 1} missing required fields")

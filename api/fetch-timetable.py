@@ -1083,9 +1083,13 @@ def parse_exam_schedule_workbook(xlsx_bytes: bytes, subject: str, filename: str 
 
 # ── FAST Show Up Schedule parser (plain table layout) ───────────────────────────
 # Unlike the Final Exam Schedule (a date/time-slot matrix), the Show Up Schedule
-# workbook is a normal one-row-per-section table with columns:
-#   Sr No. | Code | Course | Section | Teacher Name | Total Students |
-#   Exam Date | Show-Up Date | Show-Up Time | Show-Up Venue
+# workbook is a normal one-row-per-section table. Columns are found by header
+# name, since they change between terms:
+#   Fall-2025: Sr No. | Code | Course | Section | Teacher Name | Total Students |
+#              Exam Date | Show-Up Date | Show-Up Time | Show-Up Venue
+#   Fall-2026: Code | Course | Section | Teacher Name | Total Req. |
+#              Show-Up Date | Show-Up Time | Show-Up Venue
+# The same table saved as a PDF is accepted too (parse_showup_schedule_pdf).
 # The "Section" cell encodes program+semester+section+subsection, e.g.:
 #   "BCS-3B"   -> Bachelor's, CS, semester 3, section B
 #   "BCS-1J1"  -> Bachelor's, CS, semester 1, section J, subsection 1 (paired
@@ -1095,7 +1099,12 @@ def parse_exam_schedule_workbook(xlsx_bytes: bytes, subject: str, filename: str 
 # Only "B" (Bachelor's) rows are kept — "M"/"P" (Masters/PhD) rows are outside
 # this app's BS-only department scope, same as the Final Exam Schedule feature.
 
-SHOWUP_HEADER_RE = re.compile(r"^\s*code\s*$", re.I)
+# Field -> header text, lowercased with everything but letters removed.
+SHOWUP_COLUMNS = {
+    "code": "code", "course": "course", "section": "section", "teacher": "teachername",
+    "exam_date": "examdate", "showup_date": "showupdate", "time": "showuptime", "venue": "showupvenue",
+}
+SHOWUP_REQUIRED_COLUMNS = ("code", "course", "section", "showup_date", "time", "venue")
 SHOWUP_SECTION_RE = re.compile(r"^-?([BMP]?)([A-Z]{2})-(\d+)([A-Z])(\d?)$")
 SHOWUP_TERM_YEAR_RE = re.compile(r"(20\d{2})")
 
@@ -1107,26 +1116,44 @@ def _showup_semester_to_batch(semester: int, current_entry_year: int) -> str:
     return str(current_entry_year - (semester - 1) // 2)
 
 
-def parse_showup_schedule_sheet(ws: Any, current_entry_year: int) -> list[dict[str, Any]]:
-    rows = list(ws.iter_rows())
-    header_row_idx = next(
-        (i for i, row in enumerate(rows) if len(row) > 1 and SHOWUP_HEADER_RE.match(str(row[1].value or ""))),
-        None,
+def _showup_columns(cells: list[Any]) -> dict[str, int] | None:
+    """Map header names to column positions, or None if this isn't the header.
+
+    Looked up by name because the layout moves between terms: Fall-2025 led with
+    "Sr No." and had an "Exam Date" column, Fall-2026 has neither.
+    """
+    names = [re.sub(r"[^a-z]", "", str(cell or "").lower()) for cell in cells]
+    columns = {
+        field: names.index(name)
+        for field, name in SHOWUP_COLUMNS.items() if name in names
+    }
+    return columns if all(field in columns for field in SHOWUP_REQUIRED_COLUMNS) else None
+
+
+def _showup_date(value: Any) -> str:
+    text = str(value).strip() if isinstance(value, str) else ""
+    try:
+        return datetime.strptime(text, "%A, %B %d, %Y").date().isoformat()
+    except ValueError:
+        return _excel_serial_to_iso_date(value) if value is not None else ""
+
+
+def parse_showup_schedule_rows(rows: list[list[Any]], current_entry_year: int) -> list[dict[str, Any]]:
+    """Rows of plain cell values (from a worksheet or a PDF table) -> entries."""
+    header_row_idx, columns = next(
+        ((i, found) for i, row in enumerate(rows) if (found := _showup_columns(row))),
+        (None, None),
     )
     if header_row_idx is None:
         return []
 
     exams: list[dict[str, Any]] = []
     for row in rows[header_row_idx + 1:]:
-        get = lambda idx: row[idx].value if idx < len(row) else None  # noqa: E731
-        code = get(1)
-        course = get(2)
-        section_raw = get(3)
-        teacher = get(4)
-        exam_date_val = get(6)
-        showup_date_val = get(7)
-        showup_time = get(8)
-        showup_venue = get(9)
+        def get(field: str) -> Any:
+            idx = columns.get(field)
+            return row[idx] if idx is not None and idx < len(row) else None
+
+        code, section_raw = get("code"), get("section")
         if not code or not section_raw:
             continue
 
@@ -1134,27 +1161,70 @@ def parse_showup_schedule_sheet(ws: Any, current_entry_year: int) -> list[dict[s
         if not m or m.group(1) != "B":
             continue  # skip Masters/PhD/unrecognized rows - BS-only scope
         dept, semester, section_letter, subsection = m.group(2), int(m.group(3)), m.group(4), m.group(5)
-        section = section_letter + subsection
 
-        showup_date_iso = _excel_serial_to_iso_date(showup_date_val) if showup_date_val is not None else ""
-        exam_date_iso = _excel_serial_to_iso_date(exam_date_val) if exam_date_val is not None else ""
+        def text(field: str) -> str:
+            return re.sub(r"\s+", " ", str(get(field) or "")).strip()
 
+        # Date, time and venue are each blank until the school announces them.
+        showup_date_iso = _showup_date(get("showup_date"))
+        exam_date_iso = _showup_date(get("exam_date"))
         entry: dict[str, Any] = {
             "date": showup_date_iso or None,
             "day": _iso_date_day_name(showup_date_iso) or None,
-            "time": str(showup_time).strip() if showup_time else "",
-            "venue": str(showup_venue).strip() if showup_venue else "",
-            "code": str(code).strip(),
-            "course": str(course).strip() if course else "",
+            "time": text("time"),
+            "venue": text("venue"),
+            "code": text("code"),
+            "course": text("course"),
             "batch": _showup_semester_to_batch(semester, current_entry_year),
-            "sections": {dept: [section]},
+            "sections": {dept: [section_letter + subsection]},
         }
-        if teacher:
-            entry["teacher"] = str(teacher).strip()
+        if text("teacher"):
+            entry["teacher"] = text("teacher")
         if exam_date_iso:
             entry["exam_date"] = exam_date_iso
         exams.append(entry)
     return exams
+
+
+def parse_showup_schedule_sheet(ws: Any, current_entry_year: int) -> list[dict[str, Any]]:
+    return parse_showup_schedule_rows(
+        [[cell.value for cell in row] for row in ws.iter_rows()], current_entry_year)
+
+
+def _showup_documents(exams: list[dict[str, Any]], subject: str, filename: str) -> dict[str, dict[str, Any]]:
+    return {
+        "computing": {
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+            "source_subject": subject,
+            "source_filename": filename,
+            "count": len(exams),
+            "exams": exams,
+        }
+    }
+
+
+def parse_showup_schedule_pdf(pdf_bytes: bytes, subject: str, filename: str = "") -> dict[str, dict[str, Any]]:
+    """Parse the Show Up Schedule sheet saved as a PDF (one table over many
+    pages, header on the first page only). Returns {"computing": document}."""
+    import pdfplumber  # local import: only needed for PDF copies of the sheet
+
+    rows: list[list[Any]] = []
+    with pdfplumber.open(io.BytesIO(pdf_bytes)) as pdf:
+        for page in pdf.pages:
+            tables = page.extract_tables()
+            if not tables:
+                raise ValueError(f"Show Up Schedule PDF: no table found on page {page.page_number}")
+            for table in tables:
+                rows.extend(table)
+
+    title = " ".join(str(cell) for row in rows[:2] for cell in row if cell)
+    year_match = SHOWUP_TERM_YEAR_RE.search(title) or SHOWUP_TERM_YEAR_RE.search(filename or subject)
+    if not year_match:
+        raise ValueError("Show Up Schedule PDF: no term year in the title or filename")
+    exams = parse_showup_schedule_rows(rows, int(year_match.group(1)))
+    if not exams:
+        raise ValueError("Could not parse any Show Up Schedule rows from the PDF.")
+    return _showup_documents(exams, subject, filename)
 
 
 def parse_showup_schedule_workbook(xlsx_bytes: bytes, subject: str, filename: str = "") -> dict[str, dict[str, Any]]:
@@ -1189,15 +1259,7 @@ def parse_showup_schedule_workbook(xlsx_bytes: bytes, subject: str, filename: st
             "workbook's visible sheet(s)."
         )
 
-    return {
-        "computing": {
-            "updated_at": datetime.now(timezone.utc).isoformat(),
-            "source_subject": subject,
-            "source_filename": filename,
-            "count": len(all_exams),
-            "exams": all_exams,
-        }
-    }
+    return _showup_documents(all_exams, subject, filename)
 
 
 # ── Show Up Schedule: live Google Sheet polling ─────────────────────────────────

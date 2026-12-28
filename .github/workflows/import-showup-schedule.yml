@@ -1,0 +1,44 @@
+name: Import show-up schedule file
+
+# Publishes a committed Show-Up Schedule (PDF or XLSX) to MongoDB, for when the
+# school shares the file but no show-up email or live Google Sheet is available.
+# Runs when the file below is pushed to main, or by hand from the Actions tab.
+# Safe to re-run: identical content is unchanged. To publish an update, commit
+# the new file over the old one.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - Show-Up Schedule for Final Exam, Fall-2026.pdf
+  workflow_dispatch:
+    inputs:
+      file:
+        description: Show-up schedule to import (path in the repo)
+        default: Show-Up Schedule for Final Exam, Fall-2026.pdf
+
+permissions:
+  contents: read
+
+concurrency:
+  # Not the shared notification group: a newer queued run there would cancel this.
+  group: import-showup-schedule
+  cancel-in-progress: false
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Parse and save the show-up schedule to MongoDB
+        env:
+          MONGODB_URI: ${{ secrets.MONGODB_URI }}
+          MONGODB_DB: ${{ vars.MONGODB_DB || 'compiler2' }}
+          IMPORT_FILE: ${{ inputs.file || 'Show-Up Schedule for Final Exam, Fall-2026.pdf' }}
+        run: python python/schedule_sync.py "$IMPORT_FILE" --kind showup --write --source-time "$(date -u +%Y-%m-%dT%H:%M:%S+00:00)"

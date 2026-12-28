@@ -47,6 +47,17 @@ Local file commands above are diagnostic/manual utilities, not the workflow
 source. The separate existing multi-purpose Gmail sync continues its original
 seating/show-up duties.
 
+## Show-up schedule from a file
+
+Pushing `Show-Up Schedule for Final Exam, Fall-2026.pdf` to `main` publishes it. For any
+other PDF or XLSX, commit it and run **Import show-up schedule file** from the Actions
+tab. Columns are matched by header name, so terms may reorder them. Only BS
+sections are kept. Blank dates, times and venues are kept and shown as TBA.
+
+```powershell
+python python/schedule_sync.py "Show-Up Schedule for Final Exam, Fall-2026.pdf" --kind showup --output .cache/showup-preview.json
+```
+
 ## What was failing
 
 - The old Gmail reader chose one newest unread message across every route.

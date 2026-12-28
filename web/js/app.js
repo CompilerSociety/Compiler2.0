@@ -4081,11 +4081,11 @@ function renderShowupSchedule(){
     return `<tr>
       <td><div class="exam-course-name">${escHtml(e.code||'')} ${escHtml(e.course||'')}</div><div class="exam-time-txt">SEC ${escHtml(secsForDept)}${e.teacher?' &middot; '+escHtml(e.teacher):''}</div></td>
       <td>
-        <div class="exam-date-pill fin">${d?dDay(d)+', '+dFmt(d):'—'}</div>
-        <div class="exam-time-txt">${escHtml(e.time||'')}</div>
+        <div class="exam-date-pill fin">${d?dDay(d)+', '+dFmt(d):'Date TBA'}</div>
+        <div class="exam-time-txt">${escHtml(e.time||'Time TBA')}</div>
         ${cd?`<span class="exam-countdown ${cd.cls}">${cd.label}</span>`:''}
       </td>
-      <td><div class="exam-room-txt">${escHtml(e.venue||'—')}</div></td>
+      <td><div class="exam-room-txt">${escHtml(e.venue||'TBA')}</div></td>
     </tr>`;
   }).join('');
 
@@ -4278,7 +4278,8 @@ function examStartMinutes(time){
   return parseClock(match[1],match[2],match[3]);
 }
 function compareExamDateTime(a,b){
-  return String(a?.date||'').localeCompare(String(b?.date||''))
+  // Undated entries (not announced yet) go last, not first.
+  return String(a?.date||'9999').localeCompare(String(b?.date||'9999'))
     ||examStartMinutes(a?.time)-examStartMinutes(b?.time)
     ||examCourseName(a).localeCompare(examCourseName(b));
 }

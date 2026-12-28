@@ -55,6 +55,41 @@ class ScheduleSyncTests(unittest.TestCase):
         self.assertEqual(sync.route("Seating Plan", "plan.pdf"), "seating")
         self.assertIsNone(sync.route("Class schedule", "classes.xlsx"))
 
+    def showup_workbook(self, header, row):
+        wb = openpyxl.Workbook()
+        wb.active.title = "Final Examination, Fall-2026"
+        wb.active.append(["Final Examination Show-up Schedule"])
+        wb.active.append(header)
+        wb.active.append(row)
+        out = io.BytesIO()
+        wb.save(out)
+        return sync.parse_attachment(out.getvalue(), "Show Up.xlsx", "showup")["showup/computing"]["exams"]
+
+    def test_showup_columns_found_by_name_in_both_layouts(self):
+        day = datetime(2026, 12, 29)
+        new = self.showup_workbook(
+            ["Code", "Course", "Section", "Teacher Name", "Total Req.", "Show-Up Date", "Show-Up Time", "Show-Up Venue"],
+            ["CS3001", "Computer Networks", "BCS-5A", "A Teacher", 43, day, "09:00-09:15", "D-502"])
+        old = self.showup_workbook(
+            ["Sr No.", "Code", "Course", "Section", "Teacher Name", "Total Students", "Exam Date", "Show-Up Date", "Show-Up Time", "Show-Up Venue"],
+            [1, "CS3001", "Computer Networks", "BCS-5A", "A Teacher", 43, datetime(2026, 12, 20), day, "09:00-09:15", "D-502"])
+        self.assertEqual(old[0].pop("exam_date"), "2026-12-20")
+        self.assertEqual(new, old)
+        self.assertEqual(new[0]["batch"], "2024")
+        self.assertEqual(new[0]["sections"], {"CS": ["A"]})
+
+    def test_showup_pdf_keeps_unannounced_slots(self):
+        path = sync.ROOT / "Show-Up Schedule for Final Exam, Fall-2026.pdf"
+        doc = sync.parse_attachment(path.read_bytes(), path.name, "showup")["showup/computing"]
+        find = lambda code, dept, batch, sec: next(
+            e for e in doc["exams"] if e["code"] == code and e["batch"] == batch and e["sections"] == {dept: [sec]})
+        first = find("MT1003", "AI", "2026", "B")
+        self.assertEqual((first["date"], first["day"], first["time"], first["venue"]),
+                         ("2026-12-29", "Tuesday", "12:15-12:30", "D-504"))
+        pending = find("MT1003", "CS", "2026", "A")
+        self.assertEqual((pending["date"], pending["time"], pending["venue"]), ("2027-01-02", "", ""))
+        self.assertIsNone(find("CS4001", "CS", "2023", "C")["date"])
+
     def test_invalid_records_rejected_before_connection(self):
         with self.assertRaises(ValueError):
             sync.publish(None, {"exams/computing": {"count": 0, "exams": []}}, {})
