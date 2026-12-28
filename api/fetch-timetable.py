@@ -1191,7 +1191,27 @@ def parse_showup_schedule_sheet(ws: Any, current_entry_year: int) -> list[dict[s
         [[cell.value for cell in row] for row in ws.iter_rows()], current_entry_year)
 
 
+def _apply_showup_cancellations(exams: list[dict[str, Any]]) -> None:
+    """Flag slots listed in python/showup_cancellations.json as cancelled.
+
+    Cancellations are often announced without the sheet being edited, so they
+    are kept apart and reapplied on every import. Each one names an exact date
+    and time: a rescheduled show-up no longer matches and appears as normal.
+    """
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "python", "showup_cancellations.json")
+    with open(path, encoding="utf-8") as handle:
+        cancelled = {
+            (c["code"], c["dept"], c["batch"], c["section"], c["date"], c["time"])
+            for c in json.load(handle)
+        }
+    for exam in exams:
+        if any((exam["code"], dept, exam["batch"], section, exam["date"], exam["time"]) in cancelled
+               for dept, sections in exam["sections"].items() for section in sections):
+            exam["cancelled"] = True
+
+
 def _showup_documents(exams: list[dict[str, Any]], subject: str, filename: str) -> dict[str, dict[str, Any]]:
+    _apply_showup_cancellations(exams)
     return {
         "computing": {
             "updated_at": datetime.now(timezone.utc).isoformat(),

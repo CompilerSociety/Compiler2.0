@@ -89,6 +89,15 @@ class ScheduleSyncTests(unittest.TestCase):
         pending = find("MT1003", "CS", "2026", "A")
         self.assertEqual((pending["date"], pending["time"], pending["venue"]), ("2027-01-02", "", ""))
         self.assertIsNone(find("CS4001", "CS", "2023", "C")["date"])
+        self.assertEqual({(e["code"], *e["sections"]["CS"]) for e in doc["exams"] if e.get("cancelled")},
+                         {("MT1004", s) for s in "FGHJ"})
+
+    def test_showup_cancellation_ends_when_rescheduled(self):
+        exam = {"code": "MT1004", "batch": "2025", "sections": {"CS": ["F"]}, "date": "2026-12-29", "time": "10:00-10:15"}
+        moved = dict(exam, date="2027-01-04")
+        sync.parser._apply_showup_cancellations([exam, moved])
+        self.assertTrue(exam["cancelled"])
+        self.assertNotIn("cancelled", moved)
 
     def test_invalid_records_rejected_before_connection(self):
         with self.assertRaises(ValueError):

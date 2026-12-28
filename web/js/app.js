@@ -4076,13 +4076,13 @@ function renderShowupSchedule(){
   const sorted=[...data].sort(compareExamDateTime);
   const rows=sorted.map(e=>{
     const d=e.date?new Date(e.date+'T00:00:00'):null;
-    const cd=d?examCountdown(d):null;
+    const cd=d&&!e.cancelled?examCountdown(d):null;
     const secsForDept=(e.sections[dept]||[]).join(', ');
     return `<tr>
-      <td><div class="exam-course-name">${escHtml(e.code||'')} ${escHtml(e.course||'')}</div><div class="exam-time-txt">SEC ${escHtml(secsForDept)}${e.teacher?' &middot; '+escHtml(e.teacher):''}</div></td>
+      <td><div class="exam-course-name">${escHtml(e.code||'')} ${escHtml(e.course||'')}${e.cancelled?' <span class="tt-note cancel">CANCELLED</span>':''}</div><div class="exam-time-txt">SEC ${escHtml(secsForDept)}${e.teacher?' &middot; '+escHtml(e.teacher):''}</div></td>
       <td>
         <div class="exam-date-pill fin">${d?dDay(d)+', '+dFmt(d):'Date TBA'}</div>
-        <div class="exam-time-txt">${escHtml(e.time||'Time TBA')}</div>
+        <div class="exam-time-txt"${e.cancelled?' style="text-decoration:line-through"':''}>${escHtml(e.time||'Time TBA')}</div>
         ${cd?`<span class="exam-countdown ${cd.cls}">${cd.label}</span>`:''}
       </td>
       <td><div class="exam-room-txt">${escHtml(e.venue||'TBA')}</div></td>

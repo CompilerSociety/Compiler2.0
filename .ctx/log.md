@@ -102,3 +102,6 @@ Fixed "OTP emailed but no code field" sign-ins. Causes: (1) a Resend timeout (8s
 
 ## 2026-12-28T10:56:47Z
 Added Fall-2026 final show-up schedule (519 BS rows) from the PDF. Parser now finds columns by header name (new sheet has no Sr No./Exam Date) and reads PDFs; blank date/time/venue kept, shown as TBA. Desktop batch dropdown has 2026; phone cards show section. New workflow import-showup-schedule.yml publishes to MongoDB when the PDF is pushed. Assets v=93. 2 test_schedule_sync Gmail tests already failed before this. Left: commit + push to main.
+
+## 2026-12-28T11:00:05Z
+Marked Linear Algebra (MT1004) show-ups for CS 2025 sections F, G, H, J (29 Dec) as cancelled via python/showup_cancellations.json, reapplied on every import, matched on exact date+time. Shown with a Cancelled badge in both show-up views. Assets v=94. No push alert is sent for cancellations. Left: commit + push to main.

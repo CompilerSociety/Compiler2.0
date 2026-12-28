@@ -1,0 +1,6 @@
+[
+  {"code": "MT1004", "course": "Linear Algebra", "dept": "CS", "batch": "2025", "section": "F", "date": "2026-12-29", "time": "10:00-10:15"},
+  {"code": "MT1004", "course": "Linear Algebra", "dept": "CS", "batch": "2025", "section": "G", "date": "2026-12-29", "time": "10:30-10:45"},
+  {"code": "MT1004", "course": "Linear Algebra", "dept": "CS", "batch": "2025", "section": "H", "date": "2026-12-29", "time": "10:15-10:30"},
+  {"code": "MT1004", "course": "Linear Algebra", "dept": "CS", "batch": "2025", "section": "J", "date": "2026-12-29", "time": "10:45-11:00"}
+]

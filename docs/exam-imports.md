@@ -54,6 +54,9 @@ other PDF or XLSX, commit it and run **Import show-up schedule file** from the A
 tab. Columns are matched by header name, so terms may reorder them. Only BS
 sections are kept. Blank dates, times and venues are kept and shown as TBA.
 
+To cancel a show-up, add it to `python/showup_cancellations.json` and push. It is
+reapplied on every import and stops matching if the date or time changes.
+
 ```powershell
 python python/schedule_sync.py "Show-Up Schedule for Final Exam, Fall-2026.pdf" --kind showup --output .cache/showup-preview.json
 ```
