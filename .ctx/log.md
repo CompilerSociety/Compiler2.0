@@ -105,3 +105,6 @@ Added Fall-2026 final show-up schedule (519 BS rows) from the PDF. Parser now fi
 
 ## 2026-12-28T11:00:05Z
 Marked Linear Algebra (MT1004) show-ups for CS 2025 sections F, G, H, J (29 Dec) as cancelled via python/showup_cancellations.json, reapplied on every import, matched on exact date+time. Shown with a Cancelled badge in both show-up views. Assets v=94. No push alert is sent for cancellations. Left: commit + push to main.
+
+## 2026-12-28T11:04:12Z
+Cancellations pushed (f71f073) and verified live. Show-up tab now lists only My Courses when signed in (showupsForMyCourses in web/js/app.js); guests keep the department/batch filters. Repeats saved under batch REPEAT are matched by dept+section+name in any batch. SHOWUP_COURSE_ALIASES maps timetable short names (Algo, PPIT...) to sheet titles; add new ones there each term. Courses without a show-up are named under the list. Checked against all 81 BS sections and every repeat class. Assets v=95. Known gap: push alerts (lib/notification-courses.mjs) still do not match REPEAT courses. Left: commit + push to main.

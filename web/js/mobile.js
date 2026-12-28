@@ -1901,37 +1901,38 @@
     loadShowupScheduleData().then(doc=>{
       if(ex.tab!=='showup') return;
       const exams=(doc&&doc.exams)||[];
-      const depts=Array.from(new Set(exams.flatMap(e=>Object.keys(e.sections||{})))).sort();
-      const batches=Array.from(new Set(exams.map(e=>String(e.batch||'')).filter(Boolean))).sort();
-      $('m-exam-filters').innerHTML=filterChips(depts,batches);
-      wireFilterChips();
-
       const out=$('m-exam-out');
-      if(!ex.dept||!ex.batch){
-        out.innerHTML='<div class="m-empty">Pick a department and batch to see the show-up schedule.</div>';
-        return;
+      let mine,missing=[];
+      if(profile()){
+        // Signed in: only what is in My Courses, so there is nothing to filter.
+        $('m-exam-filters').innerHTML='';
+        ({rows:mine,missing}=showupsForMyCourses());
+        if(!mine.length){ out.innerHTML='<div class="m-empty">No show-ups are listed for the courses in My Courses.</div>'; return; }
+      }else{
+        const depts=Array.from(new Set(exams.flatMap(e=>Object.keys(e.sections||{})))).sort();
+        const batches=Array.from(new Set(exams.map(e=>String(e.batch||'')).filter(Boolean))).sort();
+        $('m-exam-filters').innerHTML=filterChips(depts,batches);
+        wireFilterChips();
+        if(!ex.dept||!ex.batch){
+          out.innerHTML='<div class="m-empty">Pick a department and batch to see the show-up schedule.</div>';
+          return;
+        }
+        mine=showupForDeptBatch(ex.dept,ex.batch).slice().sort(compareExamDateTime);
+        if(!mine.length){ out.innerHTML='<div class="m-empty">No show-up slots published for that department and batch.</div>'; return; }
       }
-      let mine=showupForDeptBatch(ex.dept,ex.batch);
-      const p=profile();
-      const sec=p?String(p.section||'').replace(/\d+$/,'').toUpperCase():'';
-      if(sec){
-        const forMe=mine.filter(e=>(e.sections[ex.dept]||[]).some(t=>String(t).replace(/\d+$/,'').toUpperCase()===sec));
-        if(forMe.length) mine=forMe;
-      }
-      mine=mine.slice().sort(compareExamDateTime);
-      if(!mine.length){ out.innerHTML='<div class="m-empty">No show-up slots published for that department and batch.</div>'; return; }
 
-      out.innerHTML=`<div class="m-section-label">Show-up schedule</div><div class="m-rows m-reveal">`+mine.map(e=>{
+      out.innerHTML=`<div class="m-section-label">${profile()?'Show-ups for my courses':'Show-up schedule'}</div><div class="m-rows m-reveal">`+mine.map(e=>{
         const d=e.date?new Date(e.date+'T00:00:00'):null;
         return `<div class="m-exam">
           <div class="m-exam-date"><span class="m-exam-day">${d?d.getDate():'—'}</span>
             <span class="m-exam-mon">${d?d.toLocaleDateString('en-GB',{month:'short'}):''}</span></div>
           <div class="m-exam-main">
             <div class="m-exam-name">${esc(e.course||e.code||'Show-up')}${e.cancelled?' <span class="m-note cancel">Cancelled</span>':''}</div>
-            <div class="m-exam-meta"${e.cancelled?' style="text-decoration:line-through"':''}>${e.time||e.venue?`${esc(e.time||'Time TBA')} · ${esc(e.venue||'Venue TBA')}`:'Time and venue TBA'} · Sec ${esc((e.sections[ex.dept]||[]).join(', '))}${e.teacher?' · '+esc(e.teacher):''}</div>
+            <div class="m-exam-meta"${e.cancelled?' style="text-decoration:line-through"':''}>${e.time||e.venue?`${esc(e.time||'Time TBA')} · ${esc(e.venue||'Venue TBA')}`:'Time and venue TBA'} · Sec ${esc(Object.values(e.sections).flat().join(', '))}${e.teacher?' · '+esc(e.teacher):''}</div>
           </div>
         </div>`;
-      }).join('')+'</div>';
+      }).join('')+'</div>'
+        +(missing.length?`<div class="m-empty">No show-up listed for: ${esc(missing.join(', '))}</div>`:'');
     }).catch(()=>{
       $('m-exam-filters').innerHTML='';
       $('m-exam-out').innerHTML='<div class="m-empty">Show-up schedule is unavailable right now.</div>';

@@ -4011,6 +4011,112 @@ function baseSection(sec){
   return String(sec||'').replace(/\d+$/,'');
 }
 
+// Timetable short names that examCourseNamesMatch() cannot link to the show-up
+// sheet's full title. Values are how that title starts.
+const SHOWUP_COURSE_ALIASES={
+  'ADV STATS':['ADVANCED STATISTICS'],
+  'AGENTIC AI':['AGENTIC ARTIFICIAL INTELLIGENCE'],
+  'ALGO':['DESIGN AND ANALYSIS OF ALGORITHMS'],
+  'APP HCI':['APPLIED HUMAN COMPUTER INTERACTION'],
+  'ARTS & HUMANITIES':['ARTS HUMANITIES'],
+  'BLOCKCHAIN':['BLOCKCHAIN'],
+  'BUSINESS RESEARCH':['METHODS IN BUSINESS RESEARCH'],
+  'CALCULUS':['CALCULUS'],
+  'COMP WRCH':['COMPUTER ARCHITECTURE'],
+  'DATA WARE & BI':['DATA WAREHOUSING'],
+  'DB':['DATABASE SYSTEMS'],
+  'DEEP LEARN':['DEEP LEARNING'],
+  'DISCRETE':['DISCRETE STRUCTURES'],
+  'EDGE COMP':['EDGE COMPUTING'],
+  'EMBED ROBO':['EMBEDDED CONTROL OF ROBOTICS'],
+  'FORMAL METHODS':['FORMAL METHODS'],
+  'FUNC ENG LAB':['FUNCTIONAL ENGLISH - LAB'],
+  'FUND OF CV':['FUNDAMENTALS OF COMPUTER VISION'],
+  'FUND OF SPM':['FUNDAMENTALS OF SOFTWARE PROJECT MANAGEMENT'],
+  'GAME DESIGN':['GAME DESIGN'],
+  'IDEOLOGY OF PAK':['IDEOLOGY AND CONSTITUTION OF PAKISTAN'],
+  'IICT':['INTRODUCTION TO INFORMATION AND COMMUNICATION'],
+  'IICT LAB':['INTRODUCTION TO INFORMATION AND COMMUNICATION'],
+  'INFO RET & TEXT MINING':['INFORMATION RETRIEVAL AND TEXT MINING'],
+  'INTRO TO DS':['INTRODUCTION TO DATA SCIENCE'],
+  'INTRO TO SE':['INTRODUCTION TO SOFTWARE ENGINEERING'],
+  'ISLAMIC':['ISLAMIC STUDIES'],
+  'KNOWL REP':['KNOWLEDGE REPRESENTATION'],
+  'MULTIAGENT SYS':['MULTIAGENT SYSTEMS'],
+  'PPIT':['PROFESSIONAL PRACTICES IN IT'],
+  'PROCESS MINING':['PROCESS MINING'],
+  'S/W CONST':['SOFTWARE CONSTRUCTION'],
+  'S/W QUALITY ENGG':['SOFTWARE QUALITY ENGINEERING'],
+  'S/W RE-ENGG':['SOFTWARE RE-ENGINEERING'],
+  'SEC OPS':['SECURITY OPERATIONS'],
+  'SECURITY OPS':['SECURITY OPERATIONS'],
+  'SMD':['SOFTWARE FOR MOBILE DEVICES'],
+  'STAT MODELING':['STATISTICAL MODELLING'],
+  'VULNERABILITY ASSES.':['VULNERABILITY ASSESSMENT']
+};
+function showupCourseNamesMatch(shortName,fullName){
+  // "Func Eng Lab (A1)" names the lab group, not a different course.
+  const short=normalizeExamCourseName(String(shortName||'').replace(/\([A-Z]\d\)/i,''));
+  const full=normalizeExamCourseName(fullName);
+  return (SHOWUP_COURSE_ALIASES[short]||[]).some(start=>full.startsWith(start))
+    ||examCourseNamesMatch(short,full);
+}
+
+/* The show-ups for exactly what is in My Courses: the student's own section
+   minus removals, plus added courses under the section they were added with.
+   `missing` lists courses the sheet has no show-up for, so nothing disappears
+   without being mentioned. */
+function showupsForMyCourses(){
+  const exams=(_showupData&&_showupData.exams)||[];
+  const scope=myScopeFromCookie();
+  const rows=new Set(),missing=[];
+  const deptOf=c=>String(c.dept||'').replace(/^BS\s+/i,'').trim().toUpperCase();
+  const inSection=(e,dept,section)=>((e.sections||{})[dept]||[]).some(s=>s===section||baseSection(s)===baseSection(section));
+
+  // Timetable not loaded yet: use the sheet's own list for the section.
+  if(scope&&scope.school==='computing'&&!myDefaultCourseNames(scope).length){
+    const removed=getRemovedCourseNames();
+    exams.forEach(e=>{
+      if(e.batch===scope.batch&&inSection(e,deptOf(scope),scope.section)
+        &&!removed.some(name=>showupCourseNamesMatch(name,e.course))) rows.add(e);
+    });
+  }
+
+  getMyCourses().forEach(c=>{
+    if(c.school&&c.school!=='computing') return;
+    const dept=deptOf(c);
+    // Repeat classes are filed under a "REPEAT" batch in the timetable, while
+    // the show-up sheet lists them under the batch they are taught with.
+    const repeat=REPEAT_BATCH_KEYS.includes(c.batch);
+    const offered=exams.filter(e=>e.sections&&e.sections[dept]&&(repeat||e.batch===c.batch)
+      &&showupCourseNamesMatch(c.name,e.course));
+    const group=(String(c.name).match(/\(([A-Z]\d)\)/i)||[])[1];
+    let mine=offered.filter(e=>group?e.sections[dept].includes(group.toUpperCase()):inSection(e,dept,c.section));
+    if(!mine.length){
+      // Combined classes (most electives) are timetabled for several sections
+      // but listed under one. Accept another section's show-up only if it is
+      // the same class, or the only one offered and no other section has it.
+      const slots=section=>resolveMyCourseRows({...c,section}).map(r=>[r.day,r.time,r.location].join('|'));
+      const own=new Set(slots(c.section));
+      mine=offered.filter(e=>e.sections[dept].some(s=>{
+        const theirs=slots(baseSection(s));
+        return theirs.length?theirs.some(slot=>own.has(slot)):offered.length===1;
+      }));
+    }
+    if(repeat&&mine.length>1){
+      // Same course and section in two batches: the repeat is the one that is
+      // not part of that batch's regular timetable.
+      const extra=mine.filter(e=>!e.sections[dept].some(s=>
+        myDefaultCourseNames({school:'computing',dept:c.dept,batch:e.batch,section:baseSection(s)})
+          .some(name=>showupCourseNamesMatch(name,e.course))));
+      if(extra.length) mine=extra;
+    }
+    if(mine.length) mine.forEach(e=>rows.add(e));
+    else if(!/\b(lab|seminar|workshop|project)\b/i.test(c.name)) missing.push(c.name);
+  });
+  return {rows:[...rows].sort(compareExamDateTime),missing:[...new Set(missing)]};
+}
+
 const SHOWUP_PREF_KEY='fast_showup_prefs';
 function readShowupPrefs(){
   try{ const raw=localStorage.getItem(SHOWUP_PREF_KEY); return raw?JSON.parse(raw):{}; }
