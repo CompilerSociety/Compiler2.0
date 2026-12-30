@@ -2368,6 +2368,8 @@ function setDefaultDay(){
 
 function timeToNumber(timeStr){
   const time=String(timeStr||'').trim().split('-')[0].trim();
+  const suffixed=suffixedMinutes(time);
+  if(suffixed!=null) return suffixed;
   const m=time.match(/^(\d{1,2}):(\d{2})$/);
   if(!m) throw new Error(`Invalid time format: ${timeStr}`);
   let hours=Number(m[1]);
@@ -2943,12 +2945,26 @@ const SLOT_MINUTE_MAP={
 };
 function slotToMinutes(timeStr){
   if(timeStr in SLOT_MINUTE_MAP) return SLOT_MINUTE_MAP[timeStr];
+  const suffixed=suffixedMinutes(timeStr);
+  if(suffixed!=null) return suffixed;
   const[hh,mm]=timeStr.split(":").map(Number);
   const hour=(hh>=1&&hh<=6)?hh+12:hh;
   return hour*60+mm;
 }
 
+// "11:30PM": an explicit AM/PM. Sheet times never carry one; only the test
+// account's always-on class does, for hours the sheet format can't express.
+function suffixedMinutes(timeStr){
+  const m=String(timeStr||'').trim().match(/^(\d{1,2}):(\d{2})\s*([AP])M$/i);
+  if(!m) return null;
+  return (Number(m[1])%12+(m[3].toUpperCase()==='P'?12:0))*60+Number(m[2]);
+}
 function fmtTime(timeStr){
+  const suffixed=suffixedMinutes(timeStr);
+  if(suffixed!=null){
+    const h=Math.floor(suffixed/60);
+    return `${h%12||12}:${String(suffixed%60).padStart(2,'0')} ${h>=12?'PM':'AM'}`;
+  }
   // Convert to minutes first, then derive AM/PM from total minutes
   if(timeStr in SLOT_MINUTE_MAP){
     const mins=SLOT_MINUTE_MAP[timeStr];
@@ -3715,9 +3731,36 @@ const DEMO_WEEK={
 function demoRemoved(){
   try{ return getRemovedCourseNames().map(n=>String(n).trim().toUpperCase()); }catch(e){ return []; }
 }
+// A class that is always on right now, so the live card can be checked at any
+// hour on any day. It replaces whatever dummy class overlaps it.
+function demoLiveClass(){
+  const now=(typeof nowMinutes==='function')?nowMinutes():600;
+  const start=Math.max(0,Math.min(Math.floor(now/10)*10-20,23*60+59-80));
+  const end=start+80;
+  const t=m=>{
+    const h=Math.floor(m/60), mm=String(m%60).padStart(2,'0');
+    // Plain sheet format reads 8:00-12:59 as morning and 1:00-6:59 as
+    // afternoon; anything else needs the explicit suffix.
+    if(h>=8&&h<=18) return `${String(h>12?h-12:h).padStart(2,'0')}:${mm}`;
+    return `${String(h%12||12).padStart(2,'0')}:${mm}${h>=12?'PM':'AM'}`;
+  };
+  const day=new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Karachi',weekday:'long'}).format(new Date());
+  return {day,start,end,time:`${t(start)}-${t(end)}`};
+}
 function demoRows(day){
   const removed=demoRemoved();
   const rows=[];
+  const live=demoLiveClass();
+  if(!day||day===live.day){
+    rows.push({day:live.day,name:'Software Engineering',location:'C-310',time:live.time,note:'',
+      course:{school:'computing',dept:'BS CS',batch:'2025',section:'A',name:'Software Engineering',isDefault:true}});
+  }
+  const overlapsLive=(d,time)=>{
+    if(d!==live.day) return false;
+    const [a,b]=String(time).split('-').map(x=>{ try{ return timeToNumber(x); }catch(e){ return 0; } });
+    const e=b<a?b+720:b;
+    return a<live.end&&e>live.start;
+  };
   // Courses added on the test account come from the real timetable, so adding
   // one can be tried out too.
   try{ getAddedCourses().forEach(c=>resolveMyCourseRows(c).forEach(r=>{ if(!day||r.day===day) rows.push(r); })); }catch(e){}
@@ -3725,6 +3768,7 @@ function demoRows(day){
     if(day&&d!==day) return;
     DEMO_WEEK[d].forEach(([name,time,location,note])=>{
       if(removed.includes(name.toUpperCase())) return;
+      if(overlapsLive(d,time)) return;
       rows.push({day:d,name,location,time,note:note||'',
         course:{school:'computing',dept:'BS CS',batch:'2025',section:'A',name,isDefault:true}});
     });

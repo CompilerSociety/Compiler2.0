@@ -59,7 +59,8 @@
     return mm?hs+' and '+mm+' minutes':hs;
   }
   function today(){ return L.todayName(); }
-  function homeDay(){ const t=today(); return WEEK.includes(t)?t:'Monday'; }
+  // The test account has a class on every day, Sunday too.
+  function homeDay(){ const t=today(); return WEEK.includes(t)||(typeof demoAccountActive==='function'&&demoAccountActive())?t:'Monday'; }
 
   /* ── State ──────────────────────────────────────────────────────────── */
   const S={tab:'today',from:'explore',day:null,at:null,moved:false,anim:'tab',
@@ -1527,49 +1528,44 @@
 
   /* ── Menus and theme ────────────────────────────────────────────────── */
   function closeMenus(paint=true){ S.menu=false; S.dmenu=false; if(paint&&app) paintChrome(); }
-  // DESIGN.md: the new theme spreads from the switch like ink, 600 ms. The old
-  // screen is copied underneath with its colours pinned, and the live one is
-  // revealed through a wobbling circle (the prototype's ink()).
-  const TOKENS=['--vt-bg','--vt-sunk','--vt-deep','--vt-pop','--vt-pressed','--vt-ink','--vt-quiet','--vt-line','--vt-main','--vt-on-main','--vt-link','--vt-accent','--vt-btn','--vt-btn-text','--vt-switch-off','--vt-scrim','--vt-shadow','--vt-led','--vt-led-glow'];
-  let inkFrame=0, inkOld=null;
+  // DESIGN.md: the new theme spreads from the switch like ink, 600 ms, with
+  // the prototype's wobbling edge. It runs as a view transition: the browser
+  // snapshots the old and new screens as images and only the clip moves, along
+  // keyframes worked out once up front. No per-frame script and no copy of the
+  // page, so it holds 60 fps on a phone. Without view transitions, it just
+  // switches (as the handoff allows).
+  const INK_POINTS=48, INK_STEPS=24;
+  function inkKeyframes(x,y,far){
+    const waves=[3,5,8,13].map((n,i)=>[n,[.5,.3,.22,.12][i],Math.random()*6.28]);
+    const frames=[];
+    for(let k=0;k<=INK_STEPS;k++){
+      const t=k/INK_STEPS, g=t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2, pts=[];
+      for(let i=0;i<INK_POINTS;i++){
+        const an=i/INK_POINTS*6.2832; let q=0;
+        waves.forEach(([n,amp,ph])=>{ q+=amp*Math.sin(n*an+ph+t*1.2); });
+        // At the end the edge must clear every corner, wobble or not.
+        const r=(18*Math.min(1,t*6)+far*g*(1+.2*q*(1-g*.7)))*(k===INK_STEPS?1.5:1);
+        pts.push((x+Math.cos(an)*r).toFixed(1)+'px '+(y+Math.sin(an)*r).toFixed(1)+'px');
+      }
+      frames.push({clipPath:'polygon('+pts.join(',')+')'});
+    }
+    return frames;
+  }
   function ink(btn){
     const next=html.dataset.mobileTheme==='dark'?'light':'dark';
     const apply=()=>{ L.setMobileTheme(next==='dark'); paintMenu(); };
-    cancelAnimationFrame(inkFrame);
-    if(inkOld){ inkOld.remove(); inkOld=null; face.style.clipPath=''; }
-    if(calm()){ apply(); return; }
-    const fr=face.getBoundingClientRect(), br=(btn.querySelector('.sw')||btn).getBoundingClientRect();
-    const x=br.left+br.width/2-fr.left, y=br.top+br.height/2-fr.top, w=fr.width, h=fr.height;
-    const cs=getComputedStyle(html);
-    const old=face.cloneNode(true);
-    old.classList.add('frozen'); old.inert=true; old.setAttribute('aria-hidden','true');
-    TOKENS.forEach(t=>old.style.setProperty(t,cs.getPropertyValue(t)));
-    old.style.zIndex='0';
-    old.querySelectorAll('.lm').forEach(e=>e.remove());
-    const a=face.querySelector('.scr'), b=old.querySelector('.scr'); if(a&&b) b.scrollTop=a.scrollTop;
-    face.style.zIndex='1';
-    app.insertBefore(old,face);
-    inkOld=old;
-    face.style.clipPath=`circle(0px at ${x}px ${y}px)`;
-    apply();
-    const far=Math.hypot(Math.max(x,w-x),Math.max(y,h-y))*1.12;
-    const waves=[3,5,8,13].map((n,i)=>[n,[.5,.3,.22,.12][i],Math.random()*6.28]);
-    let t0=0;
-    const draw=now=>{
-      if(!t0) t0=now;
-      const t=Math.min(1,(now-t0)/600), g=t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2;
-      if(t>=1){ face.style.clipPath=''; face.style.zIndex=''; if(inkOld){ inkOld.remove(); inkOld=null; } return; }
-      const pts=[];
-      for(let i=0;i<96;i++){
-        const an=i/96*6.2832; let q=0;
-        waves.forEach(([n,amp,ph])=>{ q+=amp*Math.sin(n*an+ph+t*1.2); });
-        const r=18*Math.min(1,t*6)+far*g*(1+.2*q*(1-g*.7));
-        pts.push((x+Math.cos(an)*r).toFixed(1)+'px '+(y+Math.sin(an)*r).toFixed(1)+'px');
-      }
-      face.style.clipPath='polygon('+pts.join(',')+')';
-      inkFrame=requestAnimationFrame(draw);
-    };
-    inkFrame=requestAnimationFrame(draw);
+    if(calm()||typeof document.startViewTransition!=='function'){ apply(); return; }
+    const br=(btn.querySelector('.sw')||btn).getBoundingClientRect();
+    const x=br.left+br.width/2, y=br.top+br.height/2;
+    const far=Math.hypot(Math.max(x,innerWidth-x),Math.max(y,innerHeight-y))*1.12;
+    const frames=inkKeyframes(x,y,far);
+    html.classList.add('v2-ink');
+    let vt;
+    try{ vt=document.startViewTransition(apply); }catch(e){ html.classList.remove('v2-ink'); apply(); return; }
+    vt.ready.then(()=>{
+      html.animate(frames,{duration:600,easing:'linear',pseudoElement:'::view-transition-new(root)'});
+    }).catch(()=>{});
+    vt.finished.finally(()=>html.classList.remove('v2-ink'));
   }
 
   /* ── Actions ────────────────────────────────────────────────────────── */
