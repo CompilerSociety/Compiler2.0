@@ -1,4 +1,4 @@
-@import url('/css/tokens.css?v=101');
+@import url('/css/tokens.css?v=102');
 /* VTable redesign, developer preview. Served only to developer accounts by
    /api/auth/me?devui=css. Rules: docs/design/DESIGN.md. Values come from
    web/css/tokens.css; geometry and motion follow the prototype in
@@ -53,7 +53,7 @@ html.v2 #profile-success-toast,html.v2 .class-notice{display:none!important}
 /* ── Screens ──────────────────────────────────────────────────────────── */
 #v2 .stage{position:absolute;inset:0;z-index:0;transition:opacity 90ms linear}
 #v2 .stage[data-out="true"]{opacity:0}
-#v2 .scr{position:absolute;inset:0;overflow-y:auto;overscroll-behavior:contain;padding:calc(24px + var(--sat)) 20px calc(116px + var(--sab));scrollbar-width:none}
+#v2 .scr{position:absolute;inset:0;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;padding:calc(24px + var(--sat)) 20px calc(116px + var(--sab));scrollbar-width:none}
 #v2 .scr::-webkit-scrollbar{display:none}
 #v2 .scr.act{padding-bottom:calc(180px + var(--sab))}
 #v2 .hd{position:sticky;top:calc(-24px - var(--sat));z-index:6;display:flex;align-items:center;gap:12px;height:calc(76px + var(--sat));

@@ -581,12 +581,17 @@
   function dayDown(e){
     if(e.button) return;
     const i=curIndex();
-    drag={y:e.clientY,p0:i,p:i,on:false,id:e.pointerId,v:0,last:e.clientY,tm:e.timeStamp};
+    drag={x:e.clientX,y:e.clientY,p0:i,p:i,on:false,id:e.pointerId,v:0,last:e.clientY,tm:e.timeStamp};
   }
   function dayMove(e){
     const d=drag; if(!d) return;
-    const dy=e.clientY-d.y;
-    if(!d.on){ if(Math.abs(dy)<6) return; d.on=true; try{ dayEl.setPointerCapture(d.id); }catch(x){} }
+    const dy=e.clientY-d.y, dx=e.clientX-d.x;
+    if(!d.on){
+      // Sideways first: that's a swipe to the next tab, not the day moving.
+      if(Math.abs(dx)>=8&&Math.abs(dx)>Math.abs(dy)){ drag=null; return; }
+      if(Math.abs(dy)<6) return;
+      d.on=true; try{ dayEl.setPointerCapture(d.id); }catch(x){}
+    }
     const dt=Math.max(1,e.timeStamp-d.tm);
     d.v=.6*d.v+.4*((e.clientY-d.last)/dt); d.last=e.clientY; d.tm=e.timeStamp;
     const max=list.length-1; let p=d.p0-dy/stepPx;
@@ -1683,6 +1688,7 @@
 
   /* ── Wiring ─────────────────────────────────────────────────────────── */
   function onClick(e){
+    if(performance.now()-dragged<250&&!e.target.closest('.nav,.dock,.menu,.sheet')) return;
     const b=e.target.closest('[data-a]');
     if(!b||!app.contains(b)||b.disabled) return;
     const fn=ACT[b.dataset.a];
@@ -1744,6 +1750,56 @@
     }
   }
 
+  /* ── Swiping between tabs ──────────────────────────────────────────────
+     Left goes to the next tab (Today, Explore, Friends), right to the one
+     before, like other apps with bottom tabs. The screen follows the finger a
+     little, then settles: past the first and last tab it only rubber-bands.
+     Touch only; vertical scrolling and the day wheel keep their own drags. */
+  let sw=null;
+  function swipeOk(e){
+    if(e.pointerType==='mouse'||!TABS.includes(S.tab)||S.legacy) return false;
+    if(S.menu||S.dmenu||S.sheet||S.fan) return false;
+    const t=e.target;
+    if(t.closest('input,textarea,select,.chips,.sheet,.menu,.nav,.dock')) return false;
+    // Leave the screen edges to the phone's own back gesture.
+    return e.clientX>16&&e.clientX<innerWidth-16;
+  }
+  function swipeDown(e){ sw=swipeOk(e)?{x:e.clientX,y:e.clientY,t:e.timeStamp,on:false,dx:0}:null; }
+  function swipeMove(e){
+    if(!sw) return;
+    const dx=e.clientX-sw.x, dy=e.clientY-sw.y;
+    if(!sw.on){
+      if(Math.abs(dx)<10&&Math.abs(dy)<10) return;
+      if(Math.abs(dx)<=Math.abs(dy)*1.2){ sw=null; return; }
+      sw.on=true;
+    }
+    const i=TABS.indexOf(S.tab), to=i+(dx<0?1:-1);
+    // Rubber-band past the ends; follow the finger otherwise.
+    const pull=to<0||to>=TABS.length?dx*.15:dx*.35;
+    sw.dx=dx;
+    const el=stage.firstElementChild;
+    if(el){ el.style.transition='none'; el.style.transform=`translateX(${pull.toFixed(1)}px)`; el.style.opacity=String(1-Math.min(.35,Math.abs(pull)/400)); }
+  }
+  function swipeUp(e){
+    const d=sw; sw=null;
+    if(!d||!d.on) return;
+    const el=stage.firstElementChild;
+    const dt=Math.max(1,e.timeStamp-d.t), v=Math.abs(d.dx)/dt;
+    const i=TABS.indexOf(S.tab), to=i+(d.dx<0?1:-1);
+    const go2=(Math.abs(d.dx)>70||(Math.abs(d.dx)>30&&v>.4))&&to>=0&&to<TABS.length;
+    if(go2){
+      dragged=performance.now();
+      if(el){ el.style.transform=''; el.style.opacity=''; }
+      S.pushed=0;
+      go(TABS[to],{},d.dx<0?'push':'pop');
+      return;
+    }
+    if(el){
+      el.style.transition=`transform var(--vt-full) var(--vt-ease),opacity var(--vt-full)`;
+      el.style.transform=''; el.style.opacity='';
+    }
+  }
+
   /* ── Launch ─────────────────────────────────────────────────────────── */
   function launch(){
     if(calm()){ lm.dataset.l='off'; return; }
@@ -1775,6 +1831,10 @@
     if(INNER_SCREENS.includes(S.tab)) S.from=S.tab==='rooms'||S.tab==='exams'?'explore':'explore';
     renderScreen('none');
     app.addEventListener('click',onClick);
+    stage.addEventListener('pointerdown',swipeDown,true);
+    stage.addEventListener('pointermove',swipeMove,true);
+    stage.addEventListener('pointerup',swipeUp,true);
+    stage.addEventListener('pointercancel',()=>{ const el=stage.firstElementChild; sw=null; if(el){ el.style.transform=''; el.style.opacity=''; } },true);
     app.addEventListener('input',onInput);
     app.addEventListener('keydown',onKey);
     app.addEventListener('pointerdown',()=>app.removeAttribute('data-kb'),true);
