@@ -90,7 +90,8 @@ Only two moments may take up to 600 ms: launch, and changing the theme.
 - **Press:** scale to .97 in 120 ms. Every control, no exceptions.
 - **Origin-aware menu:** scales from .88 out of its button in 220 ms and leaves in 120 ms.
 - **Expand in place:** a row grows into its own details. Same colour, same corners.
-- **Push and pop:** a deeper screen comes in from the right by 28 px, back from the left. Tabs rise 8 px.
+- **Push and pop:** a deeper screen comes in from the right by 28 px, back from the left.
+- **Side-by-side tabs:** Today, Explore and Friends sit next to each other. A swipe moves both screens with the finger, one to one, and a tap plays the same slide. The tab marker and the main button travel along. No blank frame in between.
 - **Label crossfade:** button labels and icons swap with a 4 px blur. Keep blur on small things.
 - **Rubber band:** pulling past the end gives a little, then settles.
 - **Mask:** a changed value slides in from behind an edge.

@@ -1,4 +1,4 @@
-@import url('/css/tokens.css?v=102');
+@import url('/css/tokens.css?v=103');
 /* VTable redesign, developer preview. Served only to developer accounts by
    /api/auth/me?devui=css. Rules: docs/design/DESIGN.md. Values come from
    web/css/tokens.css; geometry and motion follow the prototype in
@@ -51,7 +51,12 @@ html.v2 #profile-success-toast,html.v2 .class-notice{display:none!important}
 @keyframes v2rise{from{opacity:0;transform:translateY(20px)}}
 
 /* ── Screens ──────────────────────────────────────────────────────────── */
-#v2 .stage{position:absolute;inset:0;z-index:0;transition:opacity 90ms linear}
+#v2 .stage{position:absolute;inset:0;z-index:0;overflow:clip;touch-action:pan-y;transition:opacity 90ms linear}
+/* While tabs slide side by side */
+#v2[data-paging] .stage>*{will-change:transform;background:var(--vt-bg)}
+#v2[data-paging] .dock{will-change:transform,opacity}
+/* Titles pass behind the account button without being cut by its round edge */
+#v2[data-paging] .ava{box-shadow:0 0 0 8px var(--vt-bg),14px 0 0 8px var(--vt-bg)}
 #v2 .stage[data-out="true"]{opacity:0}
 #v2 .scr{position:absolute;inset:0;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;padding:calc(24px + var(--sat)) 20px calc(116px + var(--sab));scrollbar-width:none}
 #v2 .scr::-webkit-scrollbar{display:none}
@@ -121,13 +126,13 @@ html.v2 #profile-success-toast,html.v2 .class-notice{display:none!important}
 #v2 .bone{display:block;height:12px;border-radius:var(--vt-r-full);background:var(--vt-deep);animation:v2bone .9s ease-in-out infinite alternate}
 #v2 .mask{display:block;overflow:hidden}
 #v2 .mask>*{display:block;animation:v2mask var(--vt-full) var(--vt-ease)}
-#v2 .empty{margin-top:72px;text-align:center}
+#v2 .empty{margin-top:72px;padding:0;text-align:center;color:inherit;font-size:inherit;letter-spacing:normal}
 #v2 .empty p+p{margin-top:4px}
 #v2 .big2{display:block;font:var(--vt-text-name)}
 #v2 .big3{display:block;font:var(--vt-text-answer);margin-top:6px}
 
 /* ── Chrome: tabs, dock, account, menus ───────────────────────────────── */
-#v2 .nav{position:absolute;left:0;right:0;bottom:0;z-index:3;display:flex;padding:8px 8px calc(20px + var(--sab));background:var(--vt-bg);border-top:1px solid var(--vt-line);transition:transform var(--vt-full) var(--vt-ease),visibility var(--vt-full)}
+#v2 .nav{position:absolute;left:0;right:0;bottom:0;margin:0;max-width:none;gap:0;z-index:3;display:flex;padding:8px 8px calc(20px + var(--sab));background:var(--vt-bg);border-top:1px solid var(--vt-line);transition:transform var(--vt-full) var(--vt-ease),visibility var(--vt-full)}
 #v2 .nav button{position:relative;flex:1;display:grid;justify-items:center;gap:4px;border-radius:var(--vt-r-item);color:var(--vt-quiet);min-height:44px}
 #v2 .nav button[aria-current="page"]{color:var(--vt-link)}
 #v2 .nav .lbl{font:var(--vt-text-tab)}

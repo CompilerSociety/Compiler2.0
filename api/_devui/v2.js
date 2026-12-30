@@ -346,19 +346,20 @@
   }
   function parseMin(s){ const m=String(s).match(/(\d{1,2}):(\d{2})/); if(!m) return 0; let h=+m[1]; if(h<8) h+=12; return h*60+ +m[2]; }
   let dockAct=null;
+  function dockLabel(text){
+    if(text===dockText) return;
+    dockText=text;
+    dockSlot=1-dockSlot;
+    dockLab[dockSlot]=text;
+    dock.querySelectorAll('.btn>span').forEach((sp,i)=>{ sp.textContent=dockLab[i]; sp.dataset.on=String(i===dockSlot); sp.setAttribute('aria-hidden',String(i!==dockSlot)); });
+  }
   function paintDock(){
     const a=action();
     dockAct=a&&a[1];
     const gone=!a||S.sheet||!!S.undo;
     dock.dataset.gone=String(gone);
     dock.dataset.low=String(S.tab==='credits');
-    if(a&&a[0]!==dockText){
-      dockText=a[0];
-      dockSlot=1-dockSlot;
-      dockLab[dockSlot]=a[0];
-      const spans=dock.querySelectorAll('.btn>span');
-      spans.forEach((sp,i)=>{ sp.textContent=dockLab[i]; sp.dataset.on=String(i===dockSlot); sp.setAttribute('aria-hidden',String(i!==dockSlot)); });
-    }
+    if(a) dockLabel(a[0]);
     const scr=stage.querySelector('.scr');
     if(scr) scr.classList.toggle('act',!gone);
   }
@@ -371,6 +372,7 @@
   const LEGACY={};
   const ALIAS={profile:'details',timetable:'lookup',freerooms:'rooms',seating:'exams',showup:'exams'};
   function show(tab,extra,anim){
+    if(pg) pagerEnd();
     closeMenus(false);
     S.undo=null; msg.dataset.open='false';
     Object.assign(S,{tab,anim:anim||'tab',fan:false,one:-1,pal:'',confirmRemove:'',teacherOpen:-1},extra||{});
@@ -441,6 +443,7 @@
 
   /* ── Rendering: screens ─────────────────────────────────────────────── */
   function renderScreen(anim){
+    if(pg){ pg.dirty=true; return; }
     dayEl=null;
     const t=S.tab;
     const fn=SCREENS[t]||SCREENS.today;
@@ -450,7 +453,7 @@
     const scr=stage.querySelector('.scr');
     if(scr&&S.keepScroll!=null){ scr.scrollTop=S.keepScroll; S.keepScroll=null; }
   }
-  function rerender(){ const scr=stage.querySelector('.scr'); S.keepScroll=scr?scr.scrollTop:null; renderScreen('none'); }
+  function rerender(){ if(pg){ pg.dirty=true; return; } const scr=stage.querySelector('.scr'); S.keepScroll=scr?scr.scrollTop:null; renderScreen('none'); }
   const scr=(anim,body,cls='')=>`<section class="scr ${anim||'none'} ${cls}">${body}</section>`;
 
   const SCREENS={};
@@ -509,7 +512,7 @@
     dayEl.addEventListener('wheel',onWheel,{passive:false});
     requestAnimationFrame(()=>{ if(dayEl) dayEl.dataset.snap='true'; });
   }
-  function buildToday(){ if(S.tab!=='today') return; const keep=S.at; renderScreen('none'); if(keep!=null&&S.at===keep) place(false); }
+  function buildToday(){ if(pg){ pg.dirty=true; return; } if(S.tab!=='today') return; const keep=S.at; renderScreen('none'); if(keep!=null&&S.at===keep) place(false); }
   function place(snap){
     const el=dayEl; if(!el) return;
     const n=list.length;
@@ -1576,12 +1579,12 @@
   /* ── Actions ────────────────────────────────────────────────────────── */
   const ACT={
     tab(v){
-      if(S.tab===v){
+      if(S.tab===v&&!pg){
         if(v==='today'){ S.day=null; S.at=null; S.moved=false; buildToday(); }
         else { const s=stage.querySelector('.scr'); if(s) s.scrollTo({top:0,behavior:calm()?'auto':'smooth'}); }
         return;
       }
-      S.pushed=0; go(v,{},TABS.includes(S.tab)?'tab':'pop');
+      if(TABS.includes(S.tab)) slideTo(v); else { S.pushed=0; go(v,{},'pop'); }
     },
     back, dock(){ if(dockAct) dockAct(); },
     credits(){ S.creditsFrom=S.tab==='explore'?'explore':'today'; push('credits'); },
@@ -1741,7 +1744,7 @@
     }
   }
   function slowTick(){
-    if(!app||S.legacy||drag) return;
+    if(!app||S.legacy||drag||pg) return;
     if(S.tab==='today'&&dayEl){
       const before=list.map(x=>(x.now?1:0)+(x.done?2:0)+(x.gapNow?4:0)).join('');
       const res=dayItems(S.day||homeDay());
@@ -1750,54 +1753,145 @@
     }
   }
 
-  /* ── Swiping between tabs ──────────────────────────────────────────────
-     Left goes to the next tab (Today, Explore, Friends), right to the one
-     before, like other apps with bottom tabs. The screen follows the finger a
-     little, then settles: past the first and last tab it only rubber-bands.
-     Touch only; vertical scrolling and the day wheel keep their own drags. */
-  let sw=null;
+  /* ── Moving between tabs ───────────────────────────────────────────────
+     Today, Explore and Friends sit side by side. The next one is drawn before
+     it is needed and comes in with the finger, one to one, so nothing blanks
+     or jumps on release. The tab marker and the main button travel with it.
+     Tapping a tab plays the same slide. Past the first and last tab the screen
+     only rubber-bands. Swiping is touch only; scrolling and the day keep their
+     own drags. Transforms and opacity only, so it stays smooth on slow phones. */
+  let sw=null, pg=null;
+  const tabScroll={};
+  const actionIn=tab=>{ const keep=S.tab; S.tab=tab; try{ return action(); } finally{ S.tab=keep; } };
+
+  function pagerStart(){
+    const cur=stage.firstElementChild;
+    cur.classList.remove('tab','push','pop');
+    pg={i:TABS.indexOf(S.tab),cur,panes:{},w:stage.clientWidth||innerWidth,had:!!actionIn(S.tab),done:false,dirty:false,timer:0,side:0};
+    app.dataset.paging='';
+  }
+  // Draws a tab beside the current one. side is -1 for left, 1 for right.
+  function pagerPane(side,to){
+    if(pg.panes[side]) return pg.panes[side];
+    const box=document.createElement('div');
+    box.innerHTML=SCREENS[TABS[to]]('none');
+    const el=box.firstElementChild;
+    el.inert=true;
+    el.style.transform=`translate3d(${side*pg.w}px,0,0)`;
+    stage.appendChild(el);
+    if(TABS[to]==='today') afterToday();
+    const act=actionIn(TABS[to]);
+    if(el.classList.contains('scr')){ el.classList.toggle('act',!!act); el.scrollTop=tabScroll[TABS[to]]||0; }
+    return pg.panes[side]={el,to,act};
+  }
+  function pagerSet(x,ms){
+    const p=pg, side=x<0?1:x>0?-1:p.side, pane=p.panes[side], pill=nav.querySelector('.pill');
+    if(side) p.side=side;
+    const t=prop=>ms?`${prop} ${ms} var(--vt-ease)`:'none';
+    const move=(el,px)=>{ el.style.transition=t('transform'); el.style.transform=`translate3d(${px.toFixed(1)}px,0,0)`; };
+    move(p.cur,x);
+    Object.entries(p.panes).forEach(([k,v])=>move(v.el,x+k*p.w));
+    const go1=pane?Math.min(1,Math.abs(x)/p.w):0;
+    pill.style.transition=t('transform');
+    pill.style.transform=`translateX(${((p.i+(pane?(pane.to-p.i)*go1:0))*100).toFixed(2)}%)`;
+    const near=TABS[pane&&go1>.5?pane.to:p.i];
+    nav.querySelectorAll('button').forEach(b=>b.setAttribute('aria-current',b.dataset.v===near?'page':'false'));
+    // The main button leaves in the first half and arrives in the second.
+    const will=!!(pane&&pane.act), show1=p.had&&will||!pane?(p.had?1:0):p.had?clamp(1-go1*2,0,1):will?clamp(go1*2-1,0,1):0;
+    if(will&&(!p.had||go1>.5)) dockLabel(pane.act[0]); else if(p.had&&p.label) dockLabel(p.label);
+    dock.style.transition=ms?`transform ${ms} var(--vt-ease),opacity ${ms} var(--vt-ease)`:'none';
+    dock.style.visibility='visible';
+    dock.style.opacity=show1.toFixed(3);
+    dock.style.transform=`translateY(${(16*(1-show1)).toFixed(1)}px)`;
+  }
+  // Settles on the tab beside (commit) or back where it was.
+  function pagerSettle(commit){
+    const p=pg, pane=p.panes[p.side];
+    p.done=!!(commit&&pane);
+    if(p.done){
+      const tab=TABS[pane.to];
+      const old=p.cur.classList.contains('scr')?p.cur.scrollTop:0;
+      tabScroll[S.tab]=old;
+      if(stage.contains(document.activeElement)) document.activeElement.blur();
+      p.cur.inert=true; pane.el.inert=false;
+      S.pushed=0; setHash(tab);
+      S.undo=null; msg.dataset.open='false';
+      Object.assign(S,{tab,anim:'none',q:'',fan:false,one:-1,pal:'',confirmRemove:'',teacherOpen:-1,reBus:false});
+      markTried(tab);
+    }
+    void p.cur.offsetWidth;
+    pagerSet(p.done?-p.side*p.w:0,p.done?'var(--vt-full)':'var(--vt-normal)');
+    p.timer=setTimeout(pagerEnd,p.done?320:240);
+  }
+  function pagerEnd(){
+    const p=pg; if(!p) return;
+    clearTimeout(p.timer);
+    const keep=p.done?p.panes[p.side].el:p.cur;
+    [...stage.children].forEach(el=>{ if(el!==keep) el.remove(); });
+    keep.style.transition=''; keep.style.transform=''; keep.inert=false;
+    if(S.tab!=='today'){ dayEl=null; }
+    pg=null;
+    delete app.dataset.paging;
+    ['transition','visibility','opacity','transform'].forEach(k=>{ dock.style[k]=''; });
+    nav.querySelector('.pill').style.transition='';
+    paintChrome();
+    if(p.dirty){ if(S.tab==='today') buildToday(); else rerender(); }
+  }
+  // Tapping a tab: the same slide, without the finger.
+  function slideTo(tab){
+    if(pg) pagerEnd();
+    if(S.tab===tab) return;
+    if(calm()||stage.dataset.out==='true'||!stage.firstElementChild){ S.pushed=0; go(tab,{},'tab'); return; }
+    closeMenus(false);
+    pagerStart();
+    pg.label=pg.had?dockText:'';
+    const to=TABS.indexOf(tab);
+    pg.side=to>pg.i?1:-1;
+    pagerPane(pg.side,to);
+    pagerSettle(true);
+  }
+
   function swipeOk(e){
-    if(e.pointerType==='mouse'||!TABS.includes(S.tab)||S.legacy) return false;
-    if(S.menu||S.dmenu||S.sheet||S.fan) return false;
-    const t=e.target;
-    if(t.closest('input,textarea,select,.chips,.sheet,.menu,.nav,.dock')) return false;
+    if(e.pointerType==='mouse'||!e.isPrimary||!TABS.includes(S.tab)||S.legacy) return false;
+    if(S.menu||S.dmenu||S.sheet||S.fan||stage.dataset.out==='true'||app.dataset.launch) return false;
+    if(e.target.closest('input,textarea,select,.sheet,.menu,.nav,.dock')) return false;
     // Leave the screen edges to the phone's own back gesture.
     return e.clientX>16&&e.clientX<innerWidth-16;
   }
-  function swipeDown(e){ sw=swipeOk(e)?{x:e.clientX,y:e.clientY,t:e.timeStamp,on:false,dx:0}:null; }
+  function swipeDown(e){ sw=swipeOk(e)?{x:e.clientX,y:e.clientY,id:e.pointerId,on:false,dx:0,v:0,last:e.clientX,tm:e.timeStamp}:null; }
   function swipeMove(e){
-    if(!sw) return;
-    const dx=e.clientX-sw.x, dy=e.clientY-sw.y;
-    if(!sw.on){
+    const d=sw; if(!d||e.pointerId!==d.id) return;
+    const dx=e.clientX-d.x, dy=e.clientY-d.y;
+    if(!d.on){
       if(Math.abs(dx)<10&&Math.abs(dy)<10) return;
       if(Math.abs(dx)<=Math.abs(dy)*1.2){ sw=null; return; }
-      sw.on=true;
+      if(pg) pagerEnd();
+      d.on=true; d.calm=calm();
+      d.x+=Math.sign(dx)*10; // start from here, so the screen doesn't hop 10 px
+      try{ stage.setPointerCapture(d.id); }catch(x){}
+      if(!d.calm){ pagerStart(); pg.label=pg.had?dockText:''; }
     }
-    const i=TABS.indexOf(S.tab), to=i+(dx<0?1:-1);
-    // Rubber-band past the ends; follow the finger otherwise.
-    const pull=to<0||to>=TABS.length?dx*.15:dx*.35;
-    sw.dx=dx;
-    const el=stage.firstElementChild;
-    if(el){ el.style.transition='none'; el.style.transform=`translateX(${pull.toFixed(1)}px)`; el.style.opacity=String(1-Math.min(.35,Math.abs(pull)/400)); }
+    const dt=Math.max(1,e.timeStamp-d.tm);
+    d.v=.6*d.v+.4*((e.clientX-d.last)/dt); d.last=e.clientX; d.tm=e.timeStamp;
+    d.dx=e.clientX-d.x;
+    if(d.calm||!pg) return;
+    const side=d.dx<0?1:-1, to=pg.i+side;
+    if(to<0||to>=TABS.length){ const a=Math.abs(d.dx); pagerSet(Math.sign(d.dx)*50*(1-1/(a*.55/50+1))); return; }
+    if(d.dx) pagerPane(side,to);
+    pagerSet(clamp(d.dx,-pg.w,pg.w));
   }
   function swipeUp(e){
-    const d=sw; sw=null;
-    if(!d||!d.on) return;
-    const el=stage.firstElementChild;
-    const dt=Math.max(1,e.timeStamp-d.t), v=Math.abs(d.dx)/dt;
-    const i=TABS.indexOf(S.tab), to=i+(d.dx<0?1:-1);
-    const go2=(Math.abs(d.dx)>70||(Math.abs(d.dx)>30&&v>.4))&&to>=0&&to<TABS.length;
-    if(go2){
-      dragged=performance.now();
-      if(el){ el.style.transform=''; el.style.opacity=''; }
-      S.pushed=0;
-      go(TABS[to],{},d.dx<0?'push':'pop');
-      return;
-    }
-    if(el){
-      el.style.transition=`transform var(--vt-full) var(--vt-ease),opacity var(--vt-full)`;
-      el.style.transform=''; el.style.opacity='';
-    }
+    const d=sw; if(!d||(e&&e.pointerId!==d.id)) return;
+    sw=null;
+    if(!d.on) return;
+    dragged=performance.now();
+    const side=d.dx<0?1:-1, to=TABS.indexOf(S.tab)+side, w=stage.clientWidth||innerWidth;
+    // Holding still before letting go means no flick.
+    const v=e.timeStamp-d.tm>80?0:d.v;
+    const with1=v*-side, far=Math.abs(d.dx);
+    const yes=e.type!=='pointercancel'&&to>=0&&to<TABS.length&&(with1>.3&&far>16||far>w*.4&&with1>-.3);
+    if(d.calm){ if(yes){ S.pushed=0; go(TABS[to],{},'tab'); } return; }
+    if(pg) pagerSettle(yes);
   }
 
   /* ── Launch ─────────────────────────────────────────────────────────── */
@@ -1834,7 +1928,7 @@
     stage.addEventListener('pointerdown',swipeDown,true);
     stage.addEventListener('pointermove',swipeMove,true);
     stage.addEventListener('pointerup',swipeUp,true);
-    stage.addEventListener('pointercancel',()=>{ const el=stage.firstElementChild; sw=null; if(el){ el.style.transform=''; el.style.opacity=''; } },true);
+    stage.addEventListener('pointercancel',swipeUp,true);
     app.addEventListener('input',onInput);
     app.addEventListener('keydown',onKey);
     app.addEventListener('pointerdown',()=>app.removeAttribute('data-kb'),true);
@@ -1844,7 +1938,7 @@
     window.addEventListener('online',net); window.addEventListener('offline',net);
     document.addEventListener('vtable:data',onData);
     document.addEventListener('vtable:account',onData);
-    window.addEventListener('resize',()=>{ if(S.tab==='today'){ const hd=stage.querySelector('.dayhd'); if(hd) layoutPins(hd); place(false); paintStrip(); } });
+    window.addEventListener('resize',()=>{ if(pg) pagerEnd(); if(S.tab==='today'){ const hd=stage.querySelector('.dayhd'); if(hd) layoutPins(hd); place(false); paintStrip(); } });
     timers.push(setInterval(tick,1000),setInterval(slowTick,30000));
     if(L.friendsSignedIn()) L.loadFriendServer().then(()=>{ if(S.tab==='today'||S.tab==='friends') rerender(); });
     launch();
