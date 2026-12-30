@@ -1,4 +1,4 @@
-@import url('/css/tokens.css?v=96');
+@import url('/css/tokens.css?v=97');
 /* VTable redesign, developer preview. Served only to developer accounts by
    /api/auth/me?devui=css. Rules: docs/design/DESIGN.md. Values come from
    web/css/tokens.css; geometry and motion follow the prototype in

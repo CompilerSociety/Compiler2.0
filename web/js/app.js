@@ -461,6 +461,7 @@ async function requestAuthCode(nuid){
     pending.challengeId=data.challenge_id||null;
     pending.email=data.email||'';
     writeAuthPending(pending);
+    if(data.pin) return {pending,info:data,message:'This is a test account. Enter its PIN below.'};
     return {pending,info:data,message:data.delivery==='uncertain'
       ? `Your code is on its way to ${data.email||'your university email'}. It can take a minute or two to arrive.`
       : `Code sent to ${data.email||'your university email'}. It expires in 10 minutes.`};
@@ -553,7 +554,7 @@ async function verifyProfileCode(){
     if(status){ status.textContent='Press sync to send a code first.'; status.classList.add('is-error'); }
     return;
   }
-  if(!/^\d{6}$/.test(code)){
+  if(!/^\d{4,6}$/.test(code)){
     if(status){ status.textContent='Enter the 6-digit code from your email.'; status.classList.add('is-error'); }
     return;
   }

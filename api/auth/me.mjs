@@ -16,6 +16,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { readSession } from '../../lib/auth/session.mjs';
 import { isDevNuid } from '../../lib/auth/dev.mjs';
+import { isDemoNuid, DEMO_STUDENT } from '../../lib/auth/demo.mjs';
 import { rejectCrossOrigin } from '../../lib/auth/guard.mjs';
 import { sanitizeProfile, sanitizeFriends } from '../../lib/auth/profile.mjs';
 import {
@@ -130,10 +131,11 @@ export default async function handler(req, res) {
     // The session is authoritative for identity. The roster row is attached
     // only for the account the session resolved, so this replaces the public
     // batch-roster read the desktop and mobile sign-in flows used to make.
-    const [student, saved] = await Promise.all([
+    const [row, saved] = await Promise.all([
       findStudentRow(account.nuid),
       getAccountProfile(account.nuid),
     ]);
+    const student = row || (isDemoNuid(account.nuid) ? DEMO_STUDENT : null);
     return res.status(200).json({
       ok: true,
       account: {

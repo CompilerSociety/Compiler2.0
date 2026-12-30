@@ -20,6 +20,7 @@ import {
   consumeAuthEmailBudget,
 } from '../../lib/db/repos.mjs';
 import { rejectCrossOrigin, clientIp, authConfigError } from '../../lib/auth/guard.mjs';
+import { isDemoNuid, demoEnabled } from '../../lib/auth/demo.mjs';
 import {
   OTP_COOLDOWN_MS, OTP_RATE_WINDOW_MS, OTP_DAILY_TTL_MS,
   otpDailyMax, otpMaxPerIp,
@@ -94,6 +95,26 @@ export default async function handler(req, res) {
       ok: false,
       error: 'invalid_nuid',
       message: 'NU ID must look like 25I-0816.',
+    });
+  }
+
+  // The test account has no mailbox: nothing is emailed, and verify checks
+  // its PIN (lib/auth/demo.mjs) instead of a code.
+  if (isDemoNuid(parsed.nuid)) {
+    if (!demoEnabled()) {
+      return res.status(403).json({
+        ok: false,
+        error: 'demo_disabled',
+        message: 'This test account is switched off.',
+      });
+    }
+    return res.status(200).json({
+      ok: true,
+      challenge_id: null,
+      expires_in: Math.floor(OTP_TTL_MS / 1000),
+      email: '',
+      delivery: 'pin',
+      pin: true,
     });
   }
 

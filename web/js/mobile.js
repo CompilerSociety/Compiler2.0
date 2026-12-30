@@ -432,7 +432,7 @@
     // Second press: verify the emailed code, then continue with the roster.
     if(signinChallenge){
       const code=String($('m-code')?.value||'').trim();
-      if(!/^\d{6}$/.test(code)){
+      if(!/^\d{4,6}$/.test(code)){
         signinStatus('Enter the 6-digit code we emailed you.',true);
         return;
       }

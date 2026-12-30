@@ -16,7 +16,12 @@ import {
   getAuthChallenge, findLatestAuthChallenge, incrementAuthChallengeAttempts, consumeAuthChallenge,
   upsertVerifiedAccount,
 } from '../../lib/db/repos.mjs';
-import { rejectCrossOrigin } from '../../lib/auth/guard.mjs';
+import { rejectCrossOrigin, clientIp } from '../../lib/auth/guard.mjs';
+import { authRateCheck, authRateNote } from '../../lib/db/repos.mjs';
+import {
+  DEMO_NUID, isDemoNuid, demoEnabled, demoPinMatches,
+  DEMO_PIN_MAX_PER_IP, DEMO_PIN_MAX_TOTAL, DEMO_PIN_WINDOW_MS,
+} from '../../lib/auth/demo.mjs';
 
 function parseBody(req) {
   try {
@@ -24,6 +29,44 @@ function parseBody(req) {
   } catch {
     return {};
   }
+}
+
+// The test account (lib/auth/demo.mjs): its PIN stands in for an emailed code.
+// Only wrong PINs are counted, per IP and in total, so it can't be guessed.
+async function verifyDemoPin(req, res, code) {
+  if (!demoEnabled()) {
+    return res.status(400).json({ ok: false, error: 'invalid_challenge', message: 'This test account is switched off.' });
+  }
+  const ip = clientIp(req);
+  const keys = [[`demo-pin-ip:${ip}`, DEMO_PIN_MAX_PER_IP], ['demo-pin-all', DEMO_PIN_MAX_TOTAL]];
+  for (const [key, max] of keys) {
+    const retryAfter = await authRateCheck(key, max, DEMO_PIN_WINDOW_MS);
+    if (retryAfter !== null) {
+      res.setHeader('Retry-After', String(retryAfter));
+      return res.status(429).json({
+        ok: false,
+        error: 'too_many_attempts',
+        message: 'Too many wrong PINs. Wait a few minutes and try again.',
+      });
+    }
+  }
+  if (!demoPinMatches(code)) {
+    for (const [key] of keys) await authRateNote(key);
+    return res.status(400).json({ ok: false, error: 'invalid_code', message: 'That PIN is not correct.' });
+  }
+  const account = await upsertVerifiedAccount(DEMO_NUID, parseNuid(DEMO_NUID).email);
+  const token = await createSession(DEMO_NUID, req);
+  setSessionCookie(res, token);
+  clearNonceCookie(res);
+  return res.status(200).json({
+    ok: true,
+    account: {
+      nuid: account.nuid,
+      email: account.email,
+      batch: String(account.nuid).slice(0, 2),
+      verified_at: account.verified_at,
+    },
+  });
 }
 
 function invalidChallenge(res, message = 'That code has expired. Request a new one.') {
@@ -73,6 +116,8 @@ export default async function handler(req, res) {
   }
 
   try {
+    if (!challengeId && isDemoNuid(parsedNuid?.nuid)) return await verifyDemoPin(req, res, code);
+
     // The nonce the browser generated for its latest request, falling back to
     // the httpOnly cookie for older clients. The cookie can be left over from
     // an earlier request, so the body value wins when both are present. Either
