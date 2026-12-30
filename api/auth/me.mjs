@@ -144,6 +144,7 @@ export default async function handler(req, res) {
         batch: String(account.nuid).slice(0, 2),
         verified_at: account.verified_at,
         dev: isDevNuid(account.nuid),
+        demo: isDemoNuid(account.nuid),
         student: student ? {
           name: student.name,
           nuid: student.nuid,

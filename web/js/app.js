@@ -264,6 +264,8 @@ function refreshAuthSession(){
       const data=await res.json().catch(()=>null);
       PROFILE_AUTH_ACCOUNT=(data&&data.account)||null;
       if(PROFILE_AUTH_ACCOUNT) applySavedAccount(PROFILE_AUTH_ACCOUNT);
+      // The test account's dummy week replaces the real one; redraw with it.
+      if(demoAccountActive()) document.dispatchEvent(new CustomEvent('vtable:data'));
       return PROFILE_AUTH_ACCOUNT;
     }catch(err){
       PROFILE_AUTH_STATUS=0;
@@ -1773,6 +1775,7 @@ function canonicalExamRoom(room){
   return examRoomInventory.has(canonical)?canonical:null;
 }
 function roomAvailabilityMessage(day){
+  if(demoAccountActive()&&demoExamMode()) return 'Exam mode is on for this test account. During exams, free rooms follow the seating plan, so this list is off.';
   const date=roomDateForDay(day);
   updateRoomMode(date);
   // With exam mode off, rooms come from the class timetables alone, so the
@@ -3569,6 +3572,7 @@ function myDefaultCourseNames(scope){
   return [...names];
 }
 function getMyCourses(){
+  if(demoAccountActive()) return demoCourses();
   const scope=myScopeFromCookie();
   const removed=getRemovedCourseNames().map(n=>n.toUpperCase());
   const defaults=myDefaultCourseNames(scope)
@@ -3682,7 +3686,70 @@ function resolveMyCourseRows(course){
   return rows;
 }
 
+/* ── Test account (69I-0420, lib/auth/demo.mjs) ─────────────────────────────
+   Signed in as the test account, the student's own week and exam papers come
+   from the dummy data below instead of the real timetable, and a switch in
+   settings flips exam mode on and off straight away. Only the server decides
+   this (/api/auth/me sends `demo: true`); real accounts never see it. */
+const DEMO_MODE_KEY='vtable_demo_mode';
+function demoAccountActive(){
+  return !!(typeof PROFILE_AUTH_ACCOUNT!=='undefined'&&PROFILE_AUTH_ACCOUNT&&PROFILE_AUTH_ACCOUNT.demo===true);
+}
+function demoExamMode(){ try{ return localStorage.getItem(DEMO_MODE_KEY)==='exam'; }catch(e){ return false; } }
+function setDemoExamMode(on){
+  try{ if(on) localStorage.setItem(DEMO_MODE_KEY,'exam'); else localStorage.removeItem(DEMO_MODE_KEY); }catch(e){}
+  if(typeof roomCoverageCache!=='undefined') roomCoverageCache=null;
+  document.dispatchEvent(new CustomEvent('vtable:data'));
+}
+// name, time (sheet format: afternoon hours are unlabelled 12-hour), room, note
+const DEMO_WEEK={
+  Monday:[['Data Structures','08:30-09:50','C-301'],['Linear Algebra','10:00-11:20','C-302'],['Digital Logic Design','01:00-02:20','C-307'],['Data Structures Lab','02:30-05:15','C-Margala 3']],
+  Tuesday:[['Pakistan Studies','08:30-09:50','B-227'],['Data Structures','10:00-11:20','C-301'],['Linear Algebra','01:00-02:20','C-302','Cancelled'],['Digital Logic Lab','02:30-05:15','B-DLD Lab']],
+  Wednesday:[['Digital Logic Design','10:00-11:20','C-307'],['Pakistan Studies','11:30-12:50','B-227']],
+  Thursday:[['Data Structures','08:30-09:50','C-301'],['Linear Algebra','11:30-12:50','C-302','Rescheduled'],['Technical Writing','02:30-03:50','D-303']],
+  Friday:[['Digital Logic Design','08:30-09:50','C-307'],['Technical Writing','10:00-11:20','D-303']],
+  Saturday:[]
+};
+function demoRemoved(){
+  try{ return getRemovedCourseNames().map(n=>String(n).trim().toUpperCase()); }catch(e){ return []; }
+}
+function demoRows(day){
+  const removed=demoRemoved();
+  const rows=[];
+  Object.keys(DEMO_WEEK).forEach(d=>{
+    if(day&&d!==day) return;
+    DEMO_WEEK[d].forEach(([name,time,location,note])=>{
+      if(removed.includes(name.toUpperCase())) return;
+      rows.push({day:d,name,location,time,note:note||'',
+        course:{school:'computing',dept:'BS CS',batch:'2025',section:'A',name,isDefault:true}});
+    });
+  });
+  return rows;
+}
+function demoCourses(){
+  const removed=demoRemoved();
+  const names=[...new Set(Object.values(DEMO_WEEK).flat().map(r=>r[0]))];
+  return names.filter(n=>!removed.includes(n.toUpperCase()))
+    .map(name=>({school:'computing',dept:'BS CS',batch:'2025',section:'A',name,isDefault:true}));
+}
+// Papers dated from today, so exam mode always has one on now and more ahead.
+function demoPapers(){
+  const today=ExamRooms.dateKey(new Date());
+  const day=n=>{ const d=new Date(today+'T12:00:00Z'); d.setUTCDate(d.getUTCDate()+n); return d.toISOString().slice(0,10); };
+  const t12=m=>{ const h=Math.floor(m/60)%24; return `${String((h+11)%12+1).padStart(2,'0')}:${String(m%60).padStart(2,'0')}`; };
+  const now=(typeof nowMinutes==='function')?nowMinutes():600;
+  const start=Math.max(0,Math.floor((now-60)/30)*30), end=Math.min(23*60+59,start+180);
+  const row=(date,time,course,code)=>({date,time,course,code,batch:'2025',sections:{CS:['A']},school:'computing',demo:true});
+  return [
+    row(day(0),`${t12(start)} to ${t12(end)} ${end>=720?'PM':'AM'}`,'Data Structures','CS2001'),
+    row(day(1),'09:00 to 12:00 PM','Linear Algebra','MT1004'),
+    row(day(2),'01:00 to 04:00 PM','Digital Logic Design','EE2003'),
+    row(day(4),'09:00 to 11:00 AM','Pakistan Studies','SS1013')
+  ];
+}
+
 function myCoursesRowsForDay(day){
+  if(demoAccountActive()) return demoRows(day);
   const rows=[];
   getMyCourses().forEach(c=>{ resolveMyCourseRows(c).forEach(r=>{ if(!day||r.day===day) rows.push(r); }); });
   const dayOrder=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
@@ -4496,6 +4563,7 @@ function examUsesMyCourses(dept,batch){
   return Boolean(ownDept&&dept===ownDept&&(!batch||!ownBatch||batch===ownBatch));
 }
 function examsForDeptBatch(dept,batch){
+  if(demoAccountActive()) return demoExamMode()?demoPapers():[];
   const exams=(_examData&&_examData.exams)||[];
   if(!examUsesMyCourses(dept,batch)){
     return exams.filter(e=>e.sections&&e.sections[dept]&&(!batch||e.batch===batch));

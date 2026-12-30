@@ -932,6 +932,11 @@
   }
   // null = not loaded yet; [] = nothing upcoming (or the schedule is unavailable).
   function myUpcomingPapers(keys){
+    if(typeof demoAccountActive==='function'&&demoAccountActive()){
+      const now=Date.now();
+      return (demoExamMode()?demoPapers():[]).map(e=>{ const w=paperWindow(e); return w&&{...e,...w}; })
+        .filter(r=>r&&r.end>now).sort((a,b)=>a.start-b.start);
+    }
     const school=myExamSchool();
     if(myExams.school===school&&myExams.status==='failed'&&Date.now()-myExams.failedAt<120000) return [];
     if(myExams.school!==school||myExams.status!=='done'||!_examData) return null;
@@ -3158,6 +3163,7 @@
         </div>
       </section>
       ${devOptionsHTML()}
+      ${demoOptionsHTML()}
       <button class="m-btn-ghost" id="m-signout" type="button" style="margin-top:18px">Sign out</button>`;
 
     // app.js writes every push status line through this hook; point it at the
@@ -3229,6 +3235,11 @@
     refreshPushState();
 
     $('m-add-friend').addEventListener('click',()=>openFriends('add'));
+    const demoSwitch=$('m-demo-exam');
+    if(demoSwitch) demoSwitch.addEventListener('change',()=>{
+      setDemoExamMode(demoSwitch.checked);
+      toast(demoSwitch.checked?'Exam mode on':'Exam mode off');
+    });
     const devSwitch=$('m-dev-v2');
     if(devSwitch) devSwitch.addEventListener('change',()=>setDevUi(devSwitch.checked));
     $('m-dark-mode').addEventListener('change',e=>setMobileTheme(e.target.checked));
@@ -3263,6 +3274,20 @@
   function setDevUi(on){
     try{ if(on) localStorage.setItem(DEV_UI_KEY,'v2'); else localStorage.removeItem(DEV_UI_KEY); }catch(e){}
     location.reload();
+  }
+  // The test account only (lib/auth/demo.mjs): flip exam mode on its dummy data.
+  function demoOptionsHTML(){
+    if(typeof demoAccountActive!=='function'||!demoAccountActive()) return '';
+    return `<section class="m-customization" aria-labelledby="m-demo-title">
+        <h2 class="m-section-label" id="m-demo-title">Test account</h2>
+        <div class="m-customization-fields">
+          <label class="m-toggle-row" for="m-demo-exam">
+            <span class="m-toggle-text"><span class="m-toggle-label">Exam mode</span>
+              <span class="m-toggle-help">This account uses dummy classes and papers. Exam mode shows papers on Today instead of classes.</span></span>
+            <input class="m-toggle" id="m-demo-exam" type="checkbox" role="switch" ${demoExamMode()?'checked':''}>
+          </label>
+        </div>
+      </section>`;
   }
   function devOptionsHTML(){
     if(!isDevAccount()) return '';

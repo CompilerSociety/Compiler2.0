@@ -290,6 +290,7 @@
       <button data-a="courses">My courses</button>
       <button data-a="legacy" data-v="profile">Notifications and settings${ico(CHEV_RIGHT,16,' class="mu"')}</button>
       <button data-a="dark" role="switch" aria-checked="${dark}">Dark mode<span class="sw" data-on="${dark}"><i></i></span></button>
+      ${typeof demoAccountActive==='function'&&demoAccountActive()?`<button data-a="exammode" role="switch" aria-checked="${demoExamMode()}">Exam mode (test)<span class="sw" data-on="${demoExamMode()}"><i></i></span></button>`:''}
       <button data-a="classic" role="switch" aria-checked="true">New design (preview)<span class="sw" data-on="true"><i></i></span></button>
       <div class="sep"></div>
       <button data-a="logout">Log out</button>`;
@@ -1054,6 +1055,7 @@
     courses(){ closeMenus(false); push('courses'); },
     dark(v,b){ ink(b); },
     classic(){ L.setDevUi(false); },
+    exammode(){ setDemoExamMode(!demoExamMode()); S.at=null; paintMenu(); },
     logout(){ closeMenus(false); unmount(); L.signOut(); },
     legacy(v){ openLegacy(v); },
     open(v){ openPlace(v); },
