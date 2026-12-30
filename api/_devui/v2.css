@@ -1,4 +1,4 @@
-@import url('/css/tokens.css?v=99');
+@import url('/css/tokens.css?v=100');
 /* VTable redesign, developer preview. Served only to developer accounts by
    /api/auth/me?devui=css. Rules: docs/design/DESIGN.md. Values come from
    web/css/tokens.css; geometry and motion follow the prototype in
@@ -10,6 +10,7 @@ html.v2 body{background:var(--vt-bg);overscroll-behavior:none}
 html.v2.v2-legacy #mobile-container{visibility:visible}
 html.v2.v2-legacy #v2{display:none}
 html.v2 .global-error-toast{z-index:200}
+html.v2 #profile-success-toast,html.v2 .class-notice{display:none!important}
 
 #v2{position:fixed;inset:0;z-index:50;background:var(--vt-bg);color:var(--vt-ink);font:var(--vt-text-body);
   overflow:clip;isolation:isolate;-webkit-font-smoothing:antialiased;overscroll-behavior:none;
@@ -108,7 +109,9 @@ html.v2 .global-error-toast{z-index:200}
 #v2 .soft{background:var(--vt-sunk);border-radius:var(--vt-r-card);padding:20px;text-align:center}
 #v2 .soft.card{min-height:220px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:28px 20px 24px}
 #v2 .opt{display:flex;align-items:center;gap:12px;width:100%;min-height:60px;padding:0 20px}
-#v2 .optb{background:var(--vt-sunk);border-radius:var(--vt-r-card);overflow:clip;margin-bottom:8px}
+#v2 .optb{display:block;width:100%;background:var(--vt-sunk);border-radius:var(--vt-r-card);overflow:clip;margin-bottom:8px}
+#v2 .kv{display:flex;align-items:center;gap:16px;min-height:60px;padding:0 20px}
+#v2 .kv+.kv{border-top:1px solid var(--vt-line)}
 #v2 .tick{width:24px;height:24px;border-radius:50%;background:var(--vt-deep);display:grid;place-items:center;color:transparent;transition:background-color 160ms,color 160ms;flex:none}
 #v2 .tick[data-on="true"]{background:var(--vt-btn);color:var(--vt-btn-text)}
 #v2 .fd{display:grid;grid-template-columns:64px 1fr;gap:6px 12px;font:var(--vt-text-small)}
@@ -251,8 +254,8 @@ html[data-mobile-theme="dark"] #v2 [data-f="off"] .av:not([data-i="0"]) b{filter
 html.v2.v2-legacy #v2-back{display:inline-flex}
 #v2-back:active{transform:translateX(-50%) scale(.97)}
 
-/* Theme change: ink spreading from the switch (view transitions). */
-::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}
+/* Theme change: the copy of the old screen under the ink. */
+#v2 .frozen *,#v2 .frozen{animation:none!important;transition:none!important}
 
 @media (prefers-reduced-motion:reduce){
   #v2 *,#v2 *::before,#v2 *::after{animation:none!important;transition-duration:.01s!important;transition-delay:0s!important}

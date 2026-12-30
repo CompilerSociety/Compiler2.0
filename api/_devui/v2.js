@@ -67,6 +67,7 @@
     wk:null,pal:'',confirmRemove:'',sheet:false,ferr:'',f:0,undo:null,shared:false,reBus:false,line:'',pushed:0,
     legacy:'',busy:{}};
   let app,face,stage,dock,nav,ava,dmenuEl,menuEl,shut,msg,scrim,sheet,backPill,lm;
+  let dataAt=nowMin();
   let list=[], dayEl=null, drag=null, dragged=0, wheelAt=0, stepPx=64, fresh=true, dockSlot=0, dockLab=['',''], dockText='';
   const tried=new Set(store.get(K.tried,[]));
   const markTried=id=>{ if(!tried.has(id)){ tried.add(id); store.set(K.tried,[...tried]); } };
@@ -154,8 +155,10 @@
     return papers.map((p,i)=>{
       const live=p.start<=now&&now<p.end;
       const sm=new Date(p.start).getUTCHours()*60+new Date(p.start).getUTCMinutes()+300;
-      return {kind:'paper',m:i,t:p.date===td?clk(sm):shortDate(p.date),row:paperName(p),n:paperName(p),k:p.startLabel||p.label||'',
-        top:live?'Now':p.date===td?'Today':longDate(p.date),now:live,endAt:p.end,sub:"Seating plan isn't out yet",rk:''};
+      const seat=seatFor(p);
+      return {kind:'paper',m:i,t:p.date===td?clk(sm):shortDate(p.date),row:paperName(p),n:paperName(p),k:seat?seat.seat:(p.startLabel||p.label||''),seat:!!seat,
+        top:live?'Now':p.date===td?'Today':longDate(p.date),now:live,endAt:p.end,rk:seat?seat.seat:'',
+        sub:seat?`Room ${seat.class||''}, until ${p.endLabel||''}`:"Seating plan isn’t out yet"};
     });
   }
   function dayItems(day){
@@ -165,7 +168,7 @@
     if(isToday){
       const papers=papersState(k);
       if(papers===null) return {state:'loading'};
-      if(papers.length) return {state:'ready',items:paperItems(papers),papers:true};
+      if(papers.length){ loadSeats(); return {state:'ready',items:paperItems(papers),papers:true}; }
     }
     if(!ttLoaded(k)) return {state:'loading'};
     const now=isToday?nowMin():-1;
@@ -178,6 +181,7 @@
         top:isNow?'Now':r.cancelled?'Cancelled':r.resch?'Rescheduled':done?'Done':'At '+clk(r.s),dot:!!tag,
         now:isNow,done,endAt:r.e,sub:clk(r.s)+' – '+clk(r.e)});
     });
+    if(!rows.length) out.push({kind:'none',m:0,t:day.slice(0,3),row:'Day off',n:'No classes',k:'',rk:'',tag:'',top:'Day off',sub:`That’s your whole ${day}.`,now:false});
     const real=rows.filter(r=>!r.cancelled);
     for(let i=0;i+1<real.length;i++){
       const a=real[i], b=real[i+1];
@@ -264,6 +268,7 @@
   function who(){
     const p=L.profile()||{};
     const k=keys();
+    if(!L.profile()) return {ini:'G',name:'Guest',sub:''};
     return {ini:L.avatarText?L.avatarText(p):L.initials(p.name),name:p.name||'Student',
       sub:k?[k.dept,k.batch,'section '+k.sec].join(', '):(p.nuid||'')};
   }
@@ -272,7 +277,7 @@
     const tabOf=inTab?S.tab:(['today','explore','friends'].includes(S.from)?S.from:'explore');
     nav.querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-current',b.dataset.v===tabOf?'page':'false'));
     nav.querySelector('.pill').style.transform='translateX('+(['today','explore','friends'].indexOf(tabOf)*100)+'%)';
-    const noNav=S.tab==='credits';
+    const noNav=NO_NAV.includes(S.tab);
     nav.dataset.gone=String(noNav);
     ava.dataset.gone=String(noNav||!inTab);
     ava.textContent=who().ini;
@@ -286,14 +291,15 @@
   }
   function paintMenu(){
     const w=who(), dark=html.dataset.mobileTheme==='dark';
-    menuEl.innerHTML=`<div class="who"><p style="font-weight:600">${esc(w.name)}</p><p class="s mu">${esc(w.sub)}</p></div>
-      <button data-a="courses">My courses</button>
-      <button data-a="legacy" data-v="profile">Notifications and settings${ico(CHEV_RIGHT,16,' class="mu"')}</button>
-      <button data-a="dark" role="switch" aria-checked="${dark}">Dark mode<span class="sw" data-on="${dark}"><i></i></span></button>
-      ${typeof demoAccountActive==='function'&&demoAccountActive()?`<button data-a="exammode" role="switch" aria-checked="${demoExamMode()}">Exam mode (test)<span class="sw" data-on="${demoExamMode()}"><i></i></span></button>`:''}
-      <button data-a="classic" role="switch" aria-checked="true">New design (preview)<span class="sw" data-on="true"><i></i></span></button>
+    const member=signedIn(), test=typeof demoAccountActive==='function'&&demoAccountActive();
+    const sw=(a,label,on)=>`<button data-a="${a}" role="switch" aria-checked="${on}">${label}<span class="sw" data-on="${on}"><i></i></span></button>`;
+    menuEl.innerHTML=`<div class="who"><p style="font-weight:600">${esc(member?w.name:'Guest')}</p><p class="s mu">${esc(member?w.sub:'Log in for your own day')}</p></div>
+      ${member?`<button data-a="courses">My courses</button><button data-a="details">Your details</button><button data-a="notify">Notifications</button>`:''}
+      ${sw('dark','Dark mode',dark)}
+      ${test?sw('exammode','Exam mode (test)',demoExamMode())+sw('newstudent','Sign in as a new student (test)',!!store.get(NEW_STUDENT_KEY,false)):''}
+      ${member?sw('classic','New design (preview)',true):''}
       <div class="sep"></div>
-      <button data-a="logout">Log out</button>`;
+      <button data-a="${member?'logout':'login'}">${member?'Log out':'Log in'}</button>`;
     const k=keys(), cur=S.day||homeDay();
     const days=k?weekDays(k):WEEK.slice(0,5);
     dmenuEl.innerHTML=days.map(d=>`<button data-a="pickday" data-v="${d}"><span style="font-weight:${d===cur?600:400}">${d}</span><span class="s mu">${d===today()?'Today':''}</span></button>`).join('')
@@ -302,6 +308,7 @@
   // The one main action for whatever is in front of you.
   function action(){
     const t=S.tab;
+    if(guest()&&(t==='today'||t==='friends')) return ['Log in',()=>go('signin',{},'push')];
     if(t==='today'){
       if(!dayEl) return S.dayState==='ready'?['Explore campus',()=>go('explore')]:null;
       const cur=list[curIndex()]||{};
@@ -314,10 +321,12 @@
         }];
         case 'end': return cur.bus?['Bus times and stops',()=>push('bus')]:['Change how I travel',()=>push('bus',{reBus:true})];
         case 'next': return ['See '+cur.nd,()=>{ S.day=cur.nd; S.at=null; S.moved=true; buildToday(); }];
-        case 'paper': return ['See all exams',()=>push('exams')];
+        case 'paper': return cur.seat?['Find your seat',()=>push('exams',{exTab:1})]:['See all papers',()=>push('exams',{exTab:0})];
+        case 'none': return ['See whole week',()=>push('week',{wk:null})];
         default: return ['See whole week',()=>push('week',{wk:null})];
       }
     }
+    if(guest()&&(t==='today'||t==='friends')) return ['Log in',()=>go('signin',{},'push')];
     if(t==='friends') return ['Add a friend',openSheet];
     if(t==='bus'){
       const how=travel();
@@ -325,7 +334,13 @@
       if(!asking) return ['Change how I travel',()=>{ S.reBus=true; renderScreen('none'); }];
       return how?['Save',()=>{ S.reBus=false; renderScreen('none'); }]:null;
     }
-    if(t==='courses') return ['Add a course',()=>openLegacy('courses')];
+    if(t==='courses') return ['Add a course',()=>push('addcourse')];
+    if(t==='confirm') return ['That’s me',()=>{ if(store.get(SETUP_KEY,false)) finishSetup(); else go('setup',{},'push'); }];
+    if(t==='setup') return travel()?['Show me my day',finishSetup]:null;
+    if(t==='register'){ const r=pickerRun('reg',regDefs()); return r.done&&reg.name.trim()?['Save',saveRegistration]:null; }
+    if(t==='manual'){ const r=pickerRun('manual',manualDefs()); return r.done?['Save',saveManual]:null; }
+    if(t==='friendnew'){ const r=pickerRun('fnew',friendNewDefs()); return r.done&&(S.fname||'').trim()?['Add friend',saveFriendNew]:null; }
+    if(t==='signin') return null;
     return null;
   }
   function parseMin(s){ const m=String(s).match(/(\d{1,2}):(\d{2})/); if(!m) return 0; let h=+m[1]; if(h<8) h+=12; return h*60+ +m[2]; }
@@ -349,8 +364,11 @@
 
   /* ── Navigation ─────────────────────────────────────────────────────── */
   const TABS=['today','explore','friends'];
-  const INNER_SCREENS=['rooms','bus','events','exams','faculty','week','courses','credits','partner'];
-  const LEGACY={lookup:'lookup',profile:'profile'};
+  const INNER_SCREENS=['rooms','bus','events','exams','faculty','week','courses','credits','partner','lookup','addcourse','details','notify','arcade','friendnew'];
+  const FLOW=['signin','setup','confirm','register','manual'];
+  const NO_NAV=['credits',...FLOW];
+  const LEGACY={};
+  const ALIAS={profile:'details',timetable:'lookup',freerooms:'rooms',seating:'exams',showup:'exams'};
   function show(tab,extra,anim){
     closeMenus(false);
     S.undo=null; msg.dataset.open='false';
@@ -368,32 +386,37 @@
   function go(tab,extra,anim){ setHash(tab); show(tab,{q:'',...(extra||{})},anim||'tab'); }
   function push(tab,extra){ const from=TABS.includes(S.tab)?S.tab:S.from; setHash(tab); show(tab,{from,...(extra||{})},'push'); }
   function back(){
+    // Leaving the sign-in steps undoes the half-finished sign-in, as before.
+    if(['confirm','register'].includes(S.tab)){ L.signOut(); S.pushed=0; go('signin',{},'pop'); return; }
+    if(S.tab==='manual'&&!signedIn()){ S.pushed=0; go('signin',{},'pop'); return; }
     if(S.pushed>0){ S.pushed--; history.back(); return; }
     const to=S.tab==='credits'&&S.creditsFrom?S.creditsFrom:S.from||'explore';
     setHash(to,true); show(to,{},'pop');
   }
   function onHash(){
     const m=String(location.hash||'').match(/^#\/([a-z]+)/);
-    const r=m?m[1]:'today';
+    let r=m?m[1]:'today';
+    if(ALIAS[r]) r=ALIAS[r];
     if(S.legacy){
       if(r===S.legacy||(LEGACY[r]&&r===S.legacy)) return;
       if(TABS.includes(r)||INNER_SCREENS.includes(r)){ closeLegacy(true); show(r,{},'pop'); }
       return;
     }
     if(LEGACY[r]){ openLegacy(r,true); return; }
-    const t=TABS.includes(r)||INNER_SCREENS.includes(r)?r:'today';
+    let t=TABS.includes(r)||INNER_SCREENS.includes(r)||FLOW.includes(r)?r:'today';
+    if(!signedIn()&&!S.guest&&!['signin','manual','credits'].includes(t)) t='signin';
     if(t!==S.tab) show(t,{},'pop');
   }
 
   /* Screens that aren't redesigned yet open the current interface's screen. */
   let legacyWatch=null;
-  function openLegacy(what,fromHash){
+  function openLegacy(what,fromHash,game){
     closeMenus(true);
     html.classList.add('v2-legacy');
-    if(what==='arcade'||what==='courses'){
+    if(what==='arcade'||what==='courses'||what==='game'){
       S.legacy='__overlay';
-      const el=document.getElementById(what==='arcade'?'m-arcade':'m-courses-sheet');
-      if(what==='arcade') L.openArcade(); else L.openCoursesSheet();
+      const el=document.getElementById(what==='courses'?'m-courses-sheet':'m-arcade');
+      if(what==='game') L.playGame(game); else if(what==='arcade') L.openArcade(); else L.openCoursesSheet();
       if(el){
         legacyWatch=new MutationObserver(()=>{ if(el.hidden) closeLegacy(true); });
         legacyWatch.observe(el,{attributes:true,attributeFilter:['hidden']});
@@ -433,6 +456,7 @@
 
   /* Today ---------------------------------------------------------------- */
   SCREENS.today=function(anim){
+    if(guest()) return guestHTML(anim,'today');
     const day=S.day||homeDay();
     const res=dayItems(day);
     S.dayState=res.state;
@@ -442,7 +466,7 @@
     if(res.state==='loading'){
       body=`<div class="dayst" role="status" aria-label="Loading your day"><div class="soft card" style="width:100%;justify-content:center;gap:16px"><i class="bone" style="width:90px"></i><i class="bone" style="width:150px"></i><i class="bone" style="width:110px"></i></div></div>`;
     }else if(res.state==='failed'){
-      body=`<div class="dayst"><p class="nm">We couldn’t find your section</p><p class="mu">Pick your section in settings and your day shows up here.</p><button class="btn q press" data-a="legacy" data-v="profile" style="max-width:280px"><span>Open settings</span></button></div>`;
+      body=`<div class="dayst"><p class="nm">We couldn’t find your section</p><p class="mu">Pick your section in settings and your day shows up here.</p><button class="btn q press" data-a="details" style="max-width:280px"><span>Open your details</span></button></div>`;
     }else if(!list.length){
       body=`<div class="dayst ${anim}"><p class="nm">Nothing on ${esc(day)}</p><p class="mu">No classes, so the day is yours.</p></div>`;
     }else{
@@ -520,6 +544,7 @@
     const day=S.day||homeDay();
     const isToday=day===today();
     if(!isToday) return {show:true,back:true};
+    if(!navigator.onLine) return {show:true,warn:'You’re offline. This is from '+clk(dataAt)+'.'};
     const notice=window.VTABLE_NOTICE||'';
     if(notice&&!S.moved) return {show:true,warn:notice};
     const H=dayEl?dayEl.clientHeight:559, V=visibleCount(H);
@@ -683,7 +708,7 @@
       ['events','Events','Coming soon','society events'],
       ['exams','Exams',examLine,'exam seat seating final paper showup show-up'],
       ['faculty','Teachers','Offices and emails','faculty teacher office email'],
-      ['lookup','Lookup','Any section or course','lookup section course timetable week'],
+      ['lookup','Any timetable','Another section, or one you want to sit in on','lookup section course timetable week any'],
       ['partner','Project partner','Coming soon','partner project group'],
       ['arcade','Arcade','Compiler Run, for a break','arcade game compiler run flappy duck']
     ].map(([id,n,s,kw])=>({id,n,s,kw,fresh:!tried.has(id)&&id==='bus'&&!how}));
@@ -721,13 +746,11 @@
       const rr=roomRows(today()).find(x=>x.room===r.room);
       hitList.push({n:r.room,s:rr&&rr.free===true?'Free now':rr&&rr.free===false?'In use now':'Room',go:()=>push('rooms',{block:r.block,roomOpen:r.room})});
     });
-    if(/^[a-z]{2,4}[- ]?[a-z]\d?$/i.test(q)) hitList.push({n:'Look up '+S.q.trim().toUpperCase(),s:'Any section’s week',go:()=>openLegacy('lookup')});
+    if(/^[a-z]{2,4}[- ]?[a-z]\d?$/i.test(q)) hitList.push({n:'Look up '+S.q.trim().toUpperCase(),s:'Any section’s week',go:()=>push('lookup')});
     if(!hitList.length) return `<div class="empty fa"><p class="nm">Nothing matches “${esc(S.q.trim())}”</p><p class="mu">Try a room like C-301, a teacher or “bus”.</p></div>`;
     return hitList.map((h,i)=>`<button class="row ln press" data-a="hit" data-v="${i}"><span class="n">${esc(h.n)}<small>${esc(h.s)}</small></span>${ico(CHEV_RIGHT,16,' class="mu"')}</button>`).join('');
   }
   function openPlace(id){
-    if(id==='lookup'){ openLegacy('lookup'); return; }
-    if(id==='arcade'){ markTried('arcade'); openLegacy('arcade'); return; }
     push(id);
   }
 
@@ -736,7 +759,7 @@
     const day=today();
     const head=backBtn(S.from==='today'?'Today':'Explore')+'<h1 class="ttl">Free rooms</h1>';
     const m=roomsMessage(day);
-    if(m) return scr(anim,head+`<div class="empty"><p class="nm">Not available right now</p><p class="mu">${esc(m)}</p></div>`);
+    if(m) return scr(anim,head+`<div class="empty fa"><p class="nm">Paused for exams</p><p class="mu">${esc(m)}</p></div>`);
     if(!WEEK.includes(day)) return scr(anim,head+`<div class="empty"><p class="nm">No classes today</p><p class="mu">Every room is free on Sunday. Check back tomorrow.</p></div>`);
     if(!roomsReady()) return scr(anim,head+`<div style="margin:16px 0"><div class="loud" style="background:var(--vt-sunk);justify-content:center;gap:16px" role="status" aria-label="Loading rooms"><i class="bone" style="width:90px"></i><i class="bone" style="width:150px"></i><i class="bone" style="width:110px"></i></div></div>`);
     const now=nowMin();
@@ -747,11 +770,23 @@
     const loud=top?`<div class="loud fa"><span class="s">Free the longest</span><span><span class="big2">${top.runEnd>=24*60?'All day':'Until '+clk(top.runEnd)}</span><span class="mask m big3"><span>${esc(top.room)}</span></span></span><span class="s">Block ${esc(top.block)}</span></div>`
       :`<div class="soft card fa"><span class="s mu">${outside?'Outside class hours':'Right now'}</span><span class="big2">${outside?'Every room is free':'Nothing free'}</span><span class="s mu">${outside?'Classes run from 8:30.':'Rooms free up at the next slot.'}</span></div>`;
     const blocks=['All','A','B','C','D'].map(b=>`<button class="chip press" data-a="block" data-v="${b}" aria-pressed="${S.block===b}">${b}</button>`).join('');
+    // A picked block is grouped by floor, in the building's own order.
+    const floorOf={};
+    let order=[];
+    if(S.block!=='All'){
+      const fl=(typeof BLOCK_FLOORS!=='undefined'&&BLOCK_FLOORS[S.block])||{};
+      order=typeof sortFloorKeys==='function'?sortFloorKeys(Object.keys(fl)):Object.keys(fl);
+      order.forEach(f=>(fl[f]||[]).forEach(r=>{ if(!(r in floorOf)) floorOf[r]=f; }));
+      rows.sort((x,y)=>order.indexOf(floorOf[x.room])-order.indexOf(floorOf[y.room]));
+    }
+    let lastFloor=null;
     const items=rows.map(r=>{
       const open=S.roomOpen===r.room;
+      let head='';
+      if(S.block!=='All'&&floorOf[r.room]!==lastFloor){ lastFloor=floorOf[r.room]; head=`<h2 style="margin-top:20px">${esc(lastFloor==='0'?'Ground floor':lastFloor==='Labs'?'Labs':isNaN(lastFloor)?lastFloor:'Floor '+lastFloor)}</h2>`; }
       const when=r.free===true?(r.until==null?'Free all day':'Until '+clk(r.until)):r.free===false?(r.until==null?'In use all day':'In use until '+clk(r.until)):'';
       const slots=r.slots.map(x=>`<span class="s" style="display:flex;justify-content:space-between;gap:8px"><span class="m mu">${clk(x.s)}</span><span style="font-weight:${x.busy?400:600};color:${x.busy?'var(--vt-quiet)':'var(--vt-ink)'}">${x.busy?'In use':'Free'}</span></span>`).join('');
-      return `<div class="ln"><button class="row press" data-a="room" data-v="${esc(r.room)}" aria-expanded="${open}"><span class="m" style="min-width:64px">${esc(r.room)}</span><span style="flex:1;color:${r.free===false?'var(--vt-quiet)':'var(--vt-ink)'}">${esc(when)}</span>${r.free===true?'<span class="st"><i></i>Free</span>':''}${ico(CHEV_DOWN,18,' class="cv"')}</button>
+      return head+`<div class="ln"><button class="row press" data-a="room" data-v="${esc(r.room)}" aria-expanded="${open}"><span class="m" style="min-width:64px">${esc(r.room)}</span><span style="flex:1;color:${r.free===false?'var(--vt-quiet)':'var(--vt-ink)'}">${esc(when)}</span>${r.free===true?'<span class="st"><i></i>Free</span>':''}${ico(CHEV_DOWN,18,' class="cv"')}</button>
         <div class="fold" data-open="${open}"><div>${open?`<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 28px;padding:2px 0 18px">${slots||'<span class="s mu">No slots listed</span>'}</div>`:''}</div></div></div>`;
     }).join('');
     return scr(anim,head+`<div style="margin:16px 0">${loud}</div><div class="chips" style="justify-content:center;margin-bottom:8px">${blocks}</div><div>${items||'<p class="mu" style="text-align:center;margin-top:24px">No rooms listed for this block.</p>'}</div>`);
@@ -796,7 +831,7 @@
 
   /* Events ---------------------------------------------------------------- */
   SCREENS.events=anim=>scr(anim,backBtn('Explore')+`<h1 class="ttl">Events</h1><div class="empty"><p class="nm">Events are coming soon</p><p class="mu">Societies will post their events here. Anything you add will show up in your day.</p></div>`);
-  SCREENS.partner=anim=>scr(anim,backBtn('Explore')+`<div class="empty" style="margin-top:160px"><h1>Project partner</h1><p class="mu" style="margin-top:6px">Soon you’ll find classmates for your course projects here.</p></div>`);
+  SCREENS.partner=anim=>{ const g=S.soonGame; S.soonGame=''; return scr(anim,backBtn(g?'Arcade':'Explore')+`<div class="empty" style="margin-top:160px"><h1>${g?esc(g):'Project partner'}</h1><p class="mu" style="margin-top:6px">${g?'Coming soon.':'Soon you’ll find classmates for your course projects here.'}</p></div>`); };
 
   /* Exams ----------------------------------------------------------------- */
   let showups=null, showupState='idle';
@@ -806,30 +841,6 @@
     loadShowupScheduleData().then(()=>{ showupState='done'; try{ showups=showupsForMyCourses().rows||[]; }catch(e){ showups=[]; } })
       .catch(()=>{ showupState='failed'; }).then(()=>{ if(S.tab==='exams') rerender(); });
   }
-  SCREENS.exams=function(anim){
-    const k=keys();
-    const head=backBtn(S.from==='today'?'Today':'Explore')+'<h1 class="ttl">Exams</h1>';
-    let papers=null; if(k){ try{ papers=L.myUpcomingPapers(k); }catch(e){ papers=[]; } if(papers===null) L.ensureMyExams().then(()=>{ if(S.tab==='exams') rerender(); }); }
-    loadShowups();
-    const dm=d=>{ const x=new Date(d+'T00:00:00Z'); return [x.getUTCDate(),x.toLocaleDateString('en-GB',{month:'short',timeZone:'UTC'})]; };
-    const exRow=(d,n,t)=>{ const [dd,mm]=d?dm(d):['—','']; return `<div class="row ln" style="min-height:76px"><span style="width:44px;text-align:center"><span class="m" style="display:block;font-size:20px;line-height:28px">${dd}</span><span class="s mu" style="display:block">${esc(mm)}</span></span><span class="n">${esc(n)}<small class="m">${esc(t)}</small></span></div>`; };
-    let body='';
-    if(papers===null) body=`<div style="margin:16px 0 24px"><div class="loud" style="background:var(--vt-sunk);justify-content:center;gap:16px" role="status" aria-label="Loading exams"><i class="bone" style="width:90px"></i><i class="bone" style="width:150px"></i></div></div>`;
-    else if(papers.length){
-      const p=papers[0], d=Math.round((Date.parse(p.date+'T00:00:00Z')-Date.parse(L.campusDateKey()+'T00:00:00Z'))/86400000);
-      body=`<div style="margin:16px 0 24px"><div class="loud fa"><span class="s">${p.start<=Date.now()?'Now':d<=0?'Today':d===1?'Tomorrow':'In '+d+' days'}</span><span><span class="big2">${esc(paperName(p))}</span><span class="mask m big3"><span>${esc(p.startLabel||p.label||'')}</span></span></span><span class="s">${esc(longDate(p.date))}. Seating plan isn’t out yet.</span></div></div>`
-        +(papers.length>1?'<h2>After that</h2>'+papers.slice(1).map(x=>exRow(x.date,paperName(x),x.label||'')).join(''):'');
-    }else body=`<div style="margin:16px 0 24px"><div class="soft card"><span class="s mu">Exams</span><span class="big2">No papers coming up</span><span class="s mu">Your next schedule shows up here once it’s out.</span></div></div>`;
-    const td=L.campusDateKey();
-    const sh=showupState==='done'?(showups||[]).filter(e=>!e.date||e.date>=td):null;
-    body+=`<h2 style="margin-top:24px">Show-up days</h2>`+(showupState==='failed'?`<p class="note">${WARN}The show-up schedule couldn’t load. Try again later.</p>`
-      :sh==null?`<div class="row" role="status"><i class="bone" style="width:160px"></i></div>`
-      :sh.length?sh.map(e=>exRow(e.date,(e.course||e.code||'Show-up')+(e.cancelled?' (cancelled)':''),[e.time||'Time to be announced',e.venue].filter(Boolean).join(', '))).join('')
-      :`<p class="s mu" style="padding:12px 0">No show-ups listed for your courses.</p>`);
-    body+=`<button class="row ln press" style="margin-top:16px" data-a="legacy" data-v="seating"><span class="n">Seating search and full schedule<small>Any NU ID, department or batch</small></span>${ico(CHEV_RIGHT,16,' class="mu"')}</button>`;
-    return scr(anim,head+body);
-  };
-
   /* Teachers -------------------------------------------------------------- */
   SCREENS.faculty=function(anim){
     return scr(anim,backBtn('Explore')+`<h1 class="ttl">Teachers</h1>
@@ -880,7 +891,9 @@
   /* My courses ------------------------------------------------------------ */
   SCREENS.courses=function(anim){
     let cs=[]; try{ cs=getMyCourses(); }catch(e){}
-    const body=cs.length?cs.map((c,i)=>`<div class="row ln"><span class="n">${esc(c.name)}<small>${esc([c.dept,c.batch,c.section].filter(Boolean).join(' '))}${c.isDefault?'':', added'}</small></span><button class="chip press" data-a="drop" data-v="${i}" aria-label="Remove ${esc(c.name)}">Remove</button></div>`).join('')
+    const row=(c,i)=>`<div class="row ln fa"><span class="n">${esc(c.name)}<small>${esc(secName({program:c.dept,batch:c.batch,section:c.section}))}</small></span><button class="chip press" data-a="drop" data-v="${i}" aria-label="Remove ${esc(c.name)}">Remove</button></div>`;
+    const own=cs.map((c,i)=>[c,i]).filter(([c])=>c.isDefault), added=cs.map((c,i)=>[c,i]).filter(([c])=>!c.isDefault);
+    const body=cs.length?own.map(([c,i])=>row(c,i)).join('')+(added.length?'<h2 style="margin-top:24px">Added</h2>'+added.map(([c,i])=>row(c,i)).join(''):'')
       :`<div class="empty"><p class="nm">No courses yet</p><p class="mu">Add a course and it shows up in your day.</p></div>`;
     return scr(anim,backBtn(backName())+`<h1 class="ttl">My courses</h1><p class="mu lede">These make up your day.</p>${body}`);
   };
@@ -897,6 +910,7 @@
 
   /* Friends --------------------------------------------------------------- */
   SCREENS.friends=function(anim){
+    if(guest()) return guestHTML(anim,'friends');
     let fl=[], err='';
     try{ fl=L.readFriends(); }catch(e){ err='Saved friends couldn’t be read on this device.'; }
     const fs=L.friendServer();
@@ -908,12 +922,13 @@
       const st=friendNow(f), open=S.pal===f.nuid, c=avColor(f.nuid), on=pinIds.includes(f.nuid);
       const conf=S.confirmRemove===f.nuid;
       const state=accepted.has(f.nuid)?'':pending.has(f.nuid)?'Request sent. You see their section until they accept.':'Not connected. You see their section’s timetable.';
-      return `<div class="ln"><button class="row press" style="gap:12px" data-a="pal" data-v="${esc(f.nuid)}" aria-expanded="${open}"><span class="sm" style="background:${c[0]};color:${c[1]}">${esc(L.initials(f.name))}</span><span class="n">${esc(f.name)}</span>${st.free?'<span class="st"><i></i>Free</span>':`<span class="s mu">${esc(st.word)}</span>`}</button>
+      const asked=pending.has(f.nuid);
+      return `<div class="ln"><button class="row press" style="gap:12px" data-a="pal" data-v="${esc(f.nuid)}" aria-expanded="${open}"><span class="sm" style="background:${c[0]};color:${c[1]}">${esc(L.initials(f.name))}</span><span class="n">${esc(f.name)}</span>${asked?'<span class="st"><i></i>Request sent</span>':st.free?'<span class="st"><i></i>Free</span>':`<span class="s mu">${esc(st.word)}</span>`}</button>
         <div class="fold" data-open="${open}"><div>${open?`<div style="padding:0 0 18px 48px"><div class="fd"><span>Now</span><span>${esc(st.now)}</span><span>Next</span><span>${esc(st.next)}</span><span>Section</span><span>${esc(st.sec)}</span></div>
           ${state?`<p class="s mu" style="margin-top:10px">${esc(state)}</p>`:''}
           ${S.pinErr&&open?`<p class="note fa" role="status" style="margin:14px 0 0">${WARN}${esc(S.pinErr)}</p>`:''}
           ${conf?`<p class="s" style="margin-top:14px">Remove ${esc(firstName(f.name))}? ${accepted.has(f.nuid)?'You’ll both stop seeing each other’s courses.':'They’ll leave your list.'}</p><div class="chips" style="margin-top:10px"><button class="chip press" aria-pressed="true" data-a="fremoveyes" data-v="${esc(f.nuid)}">Remove ${esc(firstName(f.name))}</button><button class="chip press" data-a="fremoveno">Keep</button></div>`
-          :`<div class="chips" style="margin-top:14px"><button class="chip press" data-a="pin" data-v="${esc(f.nuid)}">${on?'Unpin':'Pin to Today'}</button><button class="chip press" data-a="fweek" data-v="${esc(f.nuid)}">See their week</button><button class="chip press" data-a="fremove" data-v="${esc(f.nuid)}">Remove</button></div>`}
+          :`<div class="chips" style="margin-top:14px"><button class="chip press" data-a="pin" data-v="${esc(f.nuid)}">${on?'Unpin':'Pin to Today'}</button><button class="chip press" data-a="fweek" data-v="${esc(f.nuid)}">Their week</button>${asked?`<button class="chip press" data-a="cancelreq" data-v="${esc(f.nuid)}">Cancel request</button>`:''}<button class="chip press" data-a="fremove" data-v="${esc(f.nuid)}">Remove</button></div>`}
           ${S.ferrRow&&open?`<p class="note" role="status">${WARN}${esc(S.ferrRow)}</p>`:''}</div>`:''}</div></div></div>`;
     };
     const inc=(fs.incoming||[]);
@@ -922,7 +937,8 @@
     let body=`<p class="s mu">${pinned.length} of 5 pinned to the top of Today.</p>`;
     if(fs.error) body+=`<p class="note">${WARN}${esc(fs.error)}</p>`;
     if(err) body+=`<p class="note">${WARN}${esc(err)}</p>`;
-    if(inc.length) body+=`<h2 style="margin-top:12px">Asked to be friends</h2>`+inc.map(r=>`<div class="row ln" style="gap:12px"><span class="n">${esc(r.name||r.nuid)}<small class="m">${esc(r.nuid)}</small></span><button class="chip press" aria-pressed="true" data-a="accept" data-v="${esc(r.nuid)}">Accept</button><button class="chip press" data-a="decline" data-v="${esc(r.nuid)}">Decline</button></div>`).join('');
+    const incShown=inc.filter(r=>!S.declining||S.declining!==r.nuid);
+    if(incShown.length) body=`<h2 style="margin-top:4px">Wants to be friends</h2>`+incShown.map(r=>{ const c=avColor(r.nuid); return `<div class="row ln fa" style="gap:12px"><span class="sm" style="background:${c[0]};color:${c[1]}">${esc(L.initials(r.name||r.nuid))}</span><span class="n">${esc(r.name||r.nuid)}<small class="m">${esc(r.nuid)}</small></span><button class="chip press" aria-pressed="true" data-a="accept" data-v="${esc(r.nuid)}">Accept</button><button class="tbtn press mu" style="width:auto;padding:0 8px" data-a="decline" data-v="${esc(r.nuid)}">Decline</button></div>`; }).join('')+`<div style="height:16px"></div>`+body;
     if(pinned.length) body+=`<h2 style="margin-top:12px">Pinned</h2>`+pinned.map(row).join('');
     if(others.length) body+=`<h2 style="margin-top:24px">Everyone</h2>`+others.map(row).join('');
     const outOnly=(fs.outgoing||[]).filter(o=>!fl.some(f=>f.nuid===o.nuid));
@@ -944,9 +960,9 @@
         <span data-on="${f===3}" aria-hidden="${f!==3}">${RETRY}Try again</span></button>`;
   }
   function paintSheet(){
-    const input=sheet.querySelector('#v2-fid'); const val=input?input.value:'';
+    const input=sheet.querySelector('#v2-fid'); const val=input?input.value:''; const had=input&&document.activeElement===input;
     sheet.innerHTML=sheetHTML();
-    const ni=sheet.querySelector('#v2-fid'); if(ni){ ni.value=val; }
+    const ni=sheet.querySelector('#v2-fid'); if(ni){ ni.value=val; if(had) ni.focus({preventScroll:true}); }
     wireGrab();
   }
   function openSheet(){
@@ -975,7 +991,13 @@
     const bad=typeof validateNuid==='function'?validateNuid(raw):(/^\d{2}i-?\d{4}$/i.test(raw.trim())?null:'x');
     if(bad){ S.ferr='Enter it like 25i-1234.'; S.f=0; paintSheet(); return; }
     const nuid=typeof formatNuid==='function'?formatNuid(raw):raw.trim().toUpperCase();
-    if(L.isOwnFriendId(nuid)){ S.ferr='That’s your own NU ID.'; S.f=0; paintSheet(); return; }
+    if(L.isOwnFriendId(nuid)){
+      const [a,b]=L.selfFriendQuote();
+      S.ferr=''; S.f=0; paintSheet();
+      const n=sheet.querySelector('#v2-frn');
+      if(n) n.innerHTML=`<span style="display:block;text-align:center;width:100%"><span lang="ur-Latn" style="display:block;white-space:pre-line">${esc(a)}</span><span lang="ur" dir="rtl" style="display:block;white-space:pre-line;margin-top:6px">${esc(b)}</span></span>`;
+      return;
+    }
     let fl=[]; try{ fl=L.readFriends(); }catch(e){ S.ferr='This device can’t save friends right now.'; paintSheet(); return; }
     if(fl.some(f=>f.nuid===nuid)){ S.ferr='They’re already in your list.'; S.f=0; paintSheet(); return; }
     S.ferr='';
@@ -987,6 +1009,11 @@
         const d=r.ok?await r.json():null;
         if(d&&d.ok&&d.found&&d.student) student=d.student;
       }catch(e){}
+      if(!student){
+        clearTimeout(slow); closeSheet();
+        S.newId=nuid; S.fname=''; S.fnewErr=''; delete PK.fnew;
+        push('friendnew'); return;
+      }
       const p=student&&typeof parseProfileFromStudent==='function'?parseProfileFromStudent(student):{};
       await L.friendAction('request',nuid);
       const entry={nuid,name:p.name||nuid,school:'computing',department:p.department||'',
@@ -1005,6 +1032,491 @@
     }
   }
 
+  /* ── The picker ──────────────────────────────────────────────────────
+     DESIGN.md: asks one thing at a time, starts from a good guess, clears what
+     comes after when an earlier answer changes, and folds into one line once
+     it's done. `defs` is a list of steps; each step's options are worked out
+     from the answers before it. */
+  const PK={};
+  function pk(id,seed){
+    if(!PK[id]) PK[id]={v:{...(seed||{})},open:null};
+    return PK[id];
+  }
+  function pickerRun(id,defs,seed){
+    const st=pk(id,seed);
+    const steps=[];
+    let done=true;
+    for(const d of defs){
+      const opts=d.opts(st.v)||[];
+      if(st.v[d.key]!=null&&!opts.some(o=>o.v===st.v[d.key])) delete st.v[d.key];
+      if(d.auto&&opts.length===1&&st.v[d.key]==null) st.v[d.key]=opts[0].v;
+      steps.push({...d,options:opts,value:st.v[d.key]});
+      if(st.v[d.key]==null){ done=false; break; }
+    }
+    return {st,steps,done,values:st.v};
+  }
+  function pickerHTML(id,run,summary,empty){
+    const {st,steps,done}=run;
+    if(done&&st.open==null&&summary){
+      return `<div class="optb fa"><button class="opt press" data-a="pkopen" data-v="${id}|${steps[steps.length-1].key}" aria-expanded="false"><span class="s mu" style="min-width:64px">${esc(summary.label)}</span><span class="n" style="flex:1;font-weight:500">${esc(summary.text)}</span>${ico(CHEV_DOWN,18,' class="cv"')}</button></div>`;
+    }
+    const firstOpen=steps.find(s=>s.value==null);
+    return steps.map(s=>{
+      const open=st.open===s.key||(!st.open&&s===firstOpen);
+      const label=s.fmt?s.fmt(s.value):s.value;
+      const opts=s.options.length?`<div class="chips">${s.options.map(o=>`<button class="chip on-bg press" data-a="pk" data-v="${id}|${s.key}|${esc(o.v)}" aria-pressed="${o.v===s.value}">${esc(o.n)}</button>`).join('')}</div>`
+        :`<p class="s mu">${esc(s.empty||empty||'Nothing to pick here yet.')}</p>`;
+      return `<div class="optb fa"><button class="opt press" data-a="pkopen" data-v="${id}|${s.key}" aria-expanded="${open}"><span class="s mu" style="min-width:64px">${esc(s.label)}</span><span class="n" style="flex:1;font-weight:500">${esc(label==null?'':label)}</span>${ico(CHEV_DOWN,18,' class="cv"')}</button>
+        <div class="fold" data-open="${open}"><div><div style="padding:4px 20px 20px">${opts}</div></div></div></div>`;
+    }).join('');
+  }
+  function pickerPick(id,key,value,defs){
+    const st=pk(id); const i=defs.findIndex(d=>d.key===key);
+    if(i<0) return;
+    st.v[key]=value;
+    defs.slice(i+1).forEach(d=>{ delete st.v[d.key]; });
+    st.open=null;
+  }
+  const sortSec=list=>list.filter(x=>x!==ALL_SECTIONS).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+  const SCHOOLS=[['computing','Computing'],['engineering','Engineering'],['business','Business']];
+  function ttOf(school){ try{ return L.ttFor(school)||{}; }catch(e){ return {}; } }
+  // School, program, batch and section, from the timetables the app already has.
+  function sectionDefs(opts={}){
+    const schools=opts.schools||SCHOOLS;
+    const defs=[];
+    if(!opts.noSchool) defs.push({key:'school',label:'School',auto:true,fmt:v=>(schools.find(s=>s[0]===v)||[])[1]||v,
+      opts:()=>schools.map(([v,n])=>({v,n}))});
+    const sch=v=>opts.noSchool?(opts.school||'computing'):v.school;
+    defs.push({key:'program',label:'Program',opts:v=>Object.keys(ttOf(sch(v))).sort().map(p=>({v:p,n:p})),empty:'Still loading this school’s timetable.'});
+    if(!opts.fixedBatch) defs.push({key:'batch',label:'Batch',fmt:b=>b==='REPEAT'?'Repeat':b,
+      opts:v=>Object.keys(ttOf(sch(v))[v.program]||{}).sort().map(b=>({v:b,n:b==='REPEAT'?'Repeat':b}))});
+    defs.push({key:'section',label:'Section',opts:v=>sortSec(Object.keys((ttOf(sch(v))[v.program]||{})[opts.fixedBatch||v.batch]||{})).map(x=>({v:x,n:x}))});
+    return defs;
+  }
+  const secName=v=>`${String(v.program||'').replace(/^BS\s*\(?/,'BS ').replace(/\)$/,'')} ${v.batch||''}${v.section?'-'+v.section:''}`.trim();
+  function ownSeed(){
+    const k=keys(); const p=L.profile()||{};
+    if(!k) return {school:'computing'};
+    return {school:p.school||'computing',program:k.dept,batch:k.batch};
+  }
+
+  /* ── Signed out: sign in, the emailed code, guests ──────────────────── */
+  const auth={nu:'',code:'',pending:null,b:'idle',err:'',err2:'',note:'',hint:''};
+  function signedIn(){ return !!L.profile(); }
+  function guest(){ return !!S.guest&&!signedIn(); }
+  function restorePending(){
+    try{
+      const p=typeof readAuthPending==='function'?readAuthPending():null;
+      if(p&&p.nuid&&!auth.pending){ auth.pending=p; auth.nu=p.nuid; auth.note='Enter the code from your email.'; }
+    }catch(e){}
+  }
+  SCREENS.signin=function(anim){
+    restorePending();
+    const hasCode=!!auth.pending, b=auth.b;
+    const lab=[['idle',hasCode?'Verify':'Continue'],['busy',RING+(hasCode?'Checking the code':'Sending your code')],['bad',RETRY+'Try again']];
+    return `<section class="scr ${anim||'none'}" style="padding:calc(120px + var(--sat)) 20px calc(32px + var(--sab));text-align:center">
+      <button class="press" data-a="credits" aria-label="Compiler Society" style="display:block;width:64px;height:64px;margin:0 auto">${LOGO(64)}</button>
+      <h1 style="margin-top:24px">Stop wandering FAST.</h1><p class="mu" style="margin:6px 0 32px">Classes, rooms, buses and events, in one day.</p>
+      <div style="text-align:left"><label class="lab" for="v2-nid">NU ID</label><div class="fld"><input id="v2-nid" class="m" data-in="nu" placeholder="25i-1234" value="${esc(auth.nu)}" autocomplete="username" autocapitalize="characters" spellcheck="false" aria-describedby="v2-nidn"${hasCode?' readonly':''}></div>
+        <p id="v2-nidn" class="note" role="status">${auth.err?WARN+esc(auth.err):esc(auth.hint)}</p>
+        <div class="fold" data-open="${hasCode}"><div>${hasCode?`<label class="lab" for="v2-cd">Code from your email</label><div class="fld"><input id="v2-cd" class="m" data-in="code" inputmode="numeric" autocomplete="one-time-code" placeholder="000000" maxlength="6" value="${esc(auth.code)}"></div>
+          <p class="note" role="status">${auth.err2?WARN+`<span>${esc(auth.err2)}</span>`:`<span class="mu">${esc(auth.note)}</span>`}</p>`:''}</div></div></div>
+      <button class="btn press" data-a="signin" aria-live="polite">${lab.map(([k,t])=>`<span data-on="${b===k}" aria-hidden="${b!==k}">${t}</span>`).join('')}</button>
+      ${hasCode?`<button class="btn q press" style="margin-top:12px" data-a="resend"><span>Send it again</span></button><button class="tbtn press" style="margin-top:8px;color:var(--vt-link)" data-a="otherid">Use a different NU ID</button>`
+        :`<button class="btn q press" style="margin-top:12px" data-a="asguest"><span>Look around first</span></button><button class="tbtn press" style="margin-top:8px;color:var(--vt-link)" data-a="fse">I’m in FSE</button>`}
+    </section>`;
+  };
+  function paintSignin(){ if(S.tab==='signin'){ const f=document.activeElement&&document.activeElement.id; renderScreen('none'); if(f){ const el=document.getElementById(f); if(el){ el.focus(); try{ el.setSelectionRange(el.value.length,el.value.length); }catch(e){} } } } }
+  let authSlow=null;
+  function authBusy(on){
+    clearTimeout(authSlow);
+    if(on) authSlow=setTimeout(()=>{ auth.b='busy'; paintSignin(); },300);
+  }
+  async function doSignIn(){
+    if(auth.b==='busy'||auth.lock) return;
+    const input=document.getElementById('v2-nid');
+    if(input) auth.nu=input.value;
+    if(auth.pending){
+      const ci=document.getElementById('v2-cd'); if(ci) auth.code=ci.value.replace(/\D/g,'');
+      if(!/^\d{4,6}$/.test(auth.code)){ auth.err2='It’s the 6 digits from the email.'; paintSignin(); return; }
+      auth.lock=true; auth.err2=''; authBusy(true);
+      let stage='verify';
+      try{
+        await verifyAuthCode(auth.pending,auth.code);
+        stage='profile';
+        const nuid=auth.pending.nuid;
+        auth.pending=null; auth.code='';
+        await finishSignIn(nuid);
+      }catch(e){
+        if(stage==='verify'&&e&&e.restart){ auth.pending=null; auth.code=''; auth.err=e.message||'That code has expired. Request a new one.'; }
+        else auth.err2=stage==='verify'?(e.message||'That code isn’t right. Check the newest email.'):'You’re signed in, but your details didn’t load. Press Verify again.';
+        auth.b='idle';
+      }finally{ auth.lock=false; authBusy(false); if(S.tab==='signin'){ if(auth.b==='busy') auth.b='idle'; paintSignin(); } }
+      return;
+    }
+    const bad=typeof validateNuid==='function'?validateNuid(auth.nu):null;
+    if(bad){ auth.err='Enter it like 25i-1234.'; paintSignin(); return; }
+    const nuid=typeof formatNuid==='function'?formatNuid(auth.nu):auth.nu.trim().toUpperCase();
+    auth.nu=nuid; auth.err=''; auth.hint=''; auth.lock=true; authBusy(true);
+    try{
+      const account=await refreshAuthSession();
+      if(account&&String(account.nuid||'').toUpperCase()===nuid){ await finishSignIn(nuid); return; }
+      const res=await requestAuthCode(nuid);
+      auth.pending=res.pending; auth.note=res.message||'We emailed it to your university address.'; auth.b='idle';
+    }catch(e){
+      auth.b='bad';
+      auth.err=!navigator.onLine?'You’re offline, so we couldn’t check.':(e.message||'We couldn’t send the code.');
+    }finally{
+      auth.lock=false; authBusy(false); if(auth.b==='busy') auth.b='idle';
+      paintSignin();
+      setTimeout(()=>{ const c=document.getElementById('v2-cd'); if(c) c.focus({preventScroll:true}); },260);
+    }
+  }
+  async function resendCode(){
+    if(!auth.pending||auth.lock) return;
+    auth.lock=true; auth.err2='';
+    try{ const res=await requestAuthCode(auth.pending.nuid); auth.pending=res.pending; auth.note=res.message||'Sent again.'; }
+    catch(e){ auth.err2=e.message||'We couldn’t send it again.'; }
+    finally{ auth.lock=false; paintSignin(); }
+  }
+  const NEW_STUDENT_KEY='vtable_demo_newstudent';
+  async function finishSignIn(nuid){
+    const account=await refreshAuthSession();
+    if(!account||String(account.nuid||'').trim().toUpperCase()!==nuid) throw new Error('Your session couldn’t be checked. Try again.');
+    // Someone else signed in on this phone: the preview is only for developers.
+    if(!account.dev){ location.reload(); return; }
+    S.guest=false;
+    const testNew=account.demo===true&&store.get(NEW_STUDENT_KEY,false);
+    const saved=account.saved&&account.saved.profile;
+    if(saved&&saved.department&&!testNew){
+      try{ seedProfileSchedulePrefs(L.profile(),true); }catch(e){}
+      L.setSkipped(false); go('confirm',{},'push'); return;
+    }
+    const match=testNew?null:account.student;
+    if(!match){ reg.nuid=nuid; reg.name=''; delete PK.reg; go('register',{},'push'); return; }
+    const p=parseProfileFromStudent(match);
+    const local=L.profile();
+    if(local&&String(local.nuid||'').trim().toUpperCase()===nuid){
+      ['courses','courseRemoved','coursePrefsRevision'].forEach(k=>{ if(local[k]!==undefined) p[k]=local[k]; });
+    }
+    setProfileCookie(p);
+    try{ seedProfileSchedulePrefs(p,true); }catch(e){}
+    L.setSkipped(false);
+    go('confirm',{},'push');
+  }
+
+  /* Is this you? --------------------------------------------------------- */
+  function sectionFold(id){
+    const p=L.profile()||{};
+    const secs=(()=>{ try{ return L.availableSectionsForProfile(p); }catch(e){ return []; } })();
+    const open=!!S.secOpen;
+    return `<div class="optb"><button class="opt press" data-a="secopen" aria-expanded="${open}"><span class="s mu" style="min-width:64px">Section</span><span class="n" style="flex:1;font-weight:500">${esc(p.section||'')}</span>${ico(CHEV_DOWN,18,' class="cv"')}</button>
+      <div class="fold" data-open="${open}"><div><div style="padding:4px 20px 20px">${secs.length?`<div class="chips">${secs.map(x=>`<button class="chip on-bg press" data-a="setsec" data-v="${esc(x)}" aria-pressed="${x===p.section}">${esc(x)}</button>`).join('')}</div>`:'<p class="s mu">Sections can’t be changed right now.</p>'}</div></div></div></div>`;
+  }
+  const kv=(l,v,m)=>`<div class="kv"><span class="s mu" style="min-width:64px">${esc(l)}</span><span class="${m?'m':''}" style="min-width:0;overflow-wrap:anywhere">${esc(v||'—')}</span></div>`;
+  SCREENS.confirm=function(anim){
+    const p=L.profile()||{};
+    const batch=typeof profileFullBatch==='function'?profileFullBatch(p):p.batch;
+    return scr(anim,backBtn('Back')+`<h1 class="ttl">Is this you?</h1><p class="mu lede">From the university’s list.</p>
+      <div class="optb" style="margin-top:16px">${kv('Name',p.name)}${kv('Program',p.department)}${kv('Batch',batch)}</div>
+      ${sectionFold('confirm')}
+      ${bellRow('Tell me when a class changes','Cancelled or rescheduled')}`);
+  };
+  /* Notifications: the switch only turns on once the phone says yes. */
+  const bell={on:null,busy:false,msg:''};
+  function readBell(){
+    if(typeof pushAlertsActive!=='function'){ bell.on=false; return; }
+    Promise.resolve(pushAlertsActive()).then(on=>{ const ch=on!==bell.on; bell.on=!!on; if(ch&&['confirm','notify'].includes(S.tab)) rerender(); }).catch(()=>{});
+  }
+  function bellBlocked(){ try{ return typeof Notification!=='undefined'&&Notification.permission==='denied'; }catch(e){ return false; } }
+  function bellSub(){
+    if(bell.busy) return 'Asking your phone';
+    if(bell.msg) return bell.msg;
+    if(bellBlocked()) return 'Your browser is blocking them. Allow notifications for vtable.site in the browser’s site settings, then try again.';
+    return bell.on?'On for this phone':'Off';
+  }
+  function bellRow(title,sub){
+    if(bell.on==null) readBell();
+    const on=!!bell.on;
+    return `<button class="optb press" style="display:flex;align-items:center;gap:12px;width:100%;min-height:60px;padding:12px 20px" data-a="bell" role="switch" aria-checked="${on}"${bell.busy?' aria-busy="true"':''}>
+      <span class="n" style="flex:1;font-weight:500">${esc(title)}<small aria-live="polite" style="display:block;font:var(--vt-text-small);color:var(--vt-quiet);font-weight:400">${esc(bell.busy||bell.msg||bellBlocked()||bell.on?bellSub():sub)}</small></span><span class="sw" data-on="${on}"><i></i></span></button>`;
+  }
+  async function flipBell(){
+    if(bell.busy) return;
+    const want=!bell.on;
+    bell.busy=true; bell.msg=''; rerender();
+    window.onPushStatus=m=>{ if(m&&!/^✓|^Notifications are off/.test(m)) bell.msg=m; };
+    try{ if(want){ if(typeof enableSeatAlerts==='function') await enableSeatAlerts(); } else if(typeof disableSeatAlerts==='function') await disableSeatAlerts(); }
+    catch(e){ bell.msg=e&&e.message||'That didn’t work. Try again.'; }
+    try{ bell.on=typeof pushAlertsActive==='function'?!!(await pushAlertsActive()):false; }catch(e){}
+    if(want&&!bell.on&&!bell.msg) bell.msg=bellBlocked()?'':'Your phone didn’t allow it.';
+    bell.busy=false; rerender();
+  }
+  SCREENS.notify=function(anim){
+    if(bell.on==null) readBell();
+    const on=!!bell.on;
+    const prefs=(()=>{ try{ return readNotifPrefs(); }catch(e){ return {}; } })();
+    const cats=(typeof NOTIFICATION_CATEGORIES!=='undefined'?NOTIFICATION_CATEGORIES:[]).filter(c=>!c.dead);
+    return scr(anim,backBtn('Back')+`<h1 class="ttl">Notifications</h1><div style="margin-top:16px">${bellRow('Notifications','Off')}</div>
+      <div class="dim" data-dim="${!on}" style="transition:opacity var(--vt-normal);opacity:${on?1:.4}"><h2 style="margin-top:16px">Tell me about</h2>
+      ${cats.map(c=>{ const v=on&&!!prefs[c.key]; return `<button class="row ln press" data-a="pref" data-v="${c.key}" role="switch" aria-checked="${v}"${on?'':' aria-disabled="true"'}><span class="n">${esc(c.label)}<small>${esc(c.help)}</small></span><span class="sw" data-on="${v}"><i></i></span></button>`; }).join('')}</div>`);
+  };
+
+  /* New student, not on the roster ---------------------------------------- */
+  const reg={nuid:'',name:''};
+  // The test account's 69 isn't a real intake, so it rehearses as batch 2025.
+  function regBatch(){ return typeof demoAccountActive==='function'&&demoAccountActive()?'25':String(reg.nuid).slice(0,2); }
+  function regDefs(){
+    const full='20'+regBatch();
+    const progs=[];
+    [['computing',ttOf('computing')],['business',ttOf('business')]].forEach(([school,src])=>Object.keys(src).forEach(p=>{
+      if(src[p]&&src[p][full]&&!progs.some(x=>x.v===p)) progs.push({v:p,n:p,school});
+    }));
+    return [{key:'program',label:'Program',opts:()=>progs,empty:'No timetable is published for your batch yet.'},
+      {key:'section',label:'Section',opts:v=>{ const pr=progs.find(x=>x.v===v.program); return pr?sortSec(Object.keys(ttOf(pr.school)[v.program][full]||{})).map(x=>({v:x,n:x})):[]; }}];
+  }
+  SCREENS.register=function(anim){
+    const full='20'+regBatch();
+    const run=pickerRun('reg',regDefs());
+    return scr(anim,backBtn('Back')+`<h1 class="ttl">Welcome to FAST</h1><p class="mu lede">${esc(reg.nuid)} isn’t on the university’s list yet, so tell us two things. You’re batch ${esc(full)}.</p>
+      <label class="lab" for="v2-nm" style="margin-top:16px">Your name</label><div class="fld" style="margin-bottom:16px"><input id="v2-nm" data-in="regname" autocomplete="name" value="${esc(reg.name)}"></div>
+      ${pickerHTML('reg',run,{label:'Section',text:secName({...run.values,batch:full})})}
+      ${S.regErr?`<p class="note">${WARN}${esc(S.regErr)}</p>`:''}`);
+  };
+  function saveRegistration(){
+    const run=pickerRun('reg',regDefs());
+    if(!reg.name.trim()||!run.done) return;
+    const prog=regDefs()[0].opts().find(x=>x.v===run.values.program);
+    const p={nuid:reg.nuid,name:reg.name.trim(),department:run.values.program,batch:regBatch(),section:run.values.section};
+    if(prog&&prog.school==='business') p.school='business';
+    setProfileCookie(p);
+    // The test account rehearses this screen; it must not add itself to the directory.
+    const test=typeof demoAccountActive==='function'&&demoAccountActive();
+    if(!test&&typeof publishProfileToRoster==='function') publishProfileToRoster(p);
+    try{ seedProfileSchedulePrefs(p,true); }catch(e){}
+    L.setSkipped(false);
+    if(test) store.set(NEW_STUDENT_KEY,false);
+    go('setup',{},'push');
+  }
+
+  /* FSE: section only, kept on this phone ---------------------------------- */
+  function manualDefs(){ return sectionDefs({schools:[['engineering','Engineering']]}); }
+  SCREENS.manual=function(anim){
+    const run=pickerRun('manual',manualDefs(),{school:'engineering'});
+    return scr(anim,backBtn('Back')+`<h1 class="ttl">Find your section</h1><p class="mu lede">Engineering isn’t on the university’s list yet. What you pick stays on this phone.</p>
+      <div style="margin-top:16px">${pickerHTML('manual',run,{label:'Section',text:secName(run.values)})}</div>`);
+  };
+  function saveManual(){
+    const run=pickerRun('manual',manualDefs());
+    if(!run.done) return;
+    const v=run.values;
+    setProfileCookie({name:'',nuid:'',department:v.program,batch:v.batch,section:v.section,school:'engineering',manual:true});
+    L.setSkipped(false); S.guest=false;
+    go('setup',{},'push');
+  }
+
+  /* First launch: how you get home (interests wait for events). ------------- */
+  const SETUP_KEY='vtable_setup_done';
+  SCREENS.setup=function(anim){
+    const how=travel();
+    const p=L.profile()||{};
+    return scr(anim,`<div style="display:grid;grid-template-columns:1fr auto 1fr;align-items:center;height:44px;margin-bottom:36px"><span></span><span class="s mu">1 of 1</span><button class="tbtn press" style="justify-self:end;width:auto;padding:0 4px" data-a="setupskip">Skip</button></div>
+      <div style="text-align:center;margin-bottom:28px"><h1>How do you get home?</h1><p class="mu" style="margin-top:6px">Your timetable is ready${p.name?', '+esc(firstName(p.name)):''}. We’ll plan the end of your day around this.</p></div>
+      ${WAYS.map(([id,n])=>{ const on=how===id; return `<div class="optb"><button class="opt press" data-a="way" data-v="${id}" aria-pressed="${on}"><span class="n" style="font-weight:500;flex:1">${esc(n)}</span><span class="tick" data-on="${on}">${ico(TICK,14,' stroke-width="3"')}</span></button>${id==='bus'?`<div class="fold" data-open="${on}"><div>${on?busPicker():''}</div></div>`:''}</div>`; }).join('')}`);
+  };
+  function finishSetup(){ store.set(SETUP_KEY,true); S.day=null; S.at=null; S.moved=false; S.pushed=0; go('today',{},'tab'); }
+
+  /* Guests: Today and Friends say what they're for. ------------------------ */
+  function guestHTML(anim,tab){
+    const t=tab==='today'?['Today','Your day goes here','Log in once, and VTable opens on the class you’re in.']:['Friends','See when friends are free','Log in to add friends and compare weeks.'];
+    return scr(anim,`<div class="hd"><h1>${t[0]}</h1></div>
+      <div aria-hidden="true" style="margin-top:12px;opacity:.6"><div class="gh" style="height:236px;border-radius:var(--vt-r-card);background:var(--vt-sunk);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px">${[90,150,110].map(w=>`<i style="display:block;height:12px;width:${w}px;border-radius:99px;background:var(--vt-deep)"></i>`).join('')}</div>
+        ${[0,1].map(()=>`<div style="display:flex;align-items:center;gap:16px;height:60px;padding:0 4px">${[44,160].map(w=>`<i style="display:block;height:12px;width:${w}px;border-radius:99px;background:var(--vt-deep)"></i>`).join('')}</div>`).join('')}</div>
+      <div style="text-align:center;margin-top:24px"><p class="nm">${t[1]}</p><p class="mu" style="margin-top:4px">${t[2]}</p></div>`);
+  }
+
+  /* Any timetable (replaces the Lookup tab) -------------------------------- */
+  function lookupDefs(){ return sectionDefs(); }
+  SCREENS.lookup=function(anim){
+    const run=pickerRun('lookup',lookupDefs(),ownSeed());
+    const v=run.values;
+    let body='';
+    if(run.done){
+      const src=ttOf(v.school);
+      const days=WEEK.filter(d=>d!=='Saturday'||L.classesFor(v.program,v.batch,v.section,'Saturday',src).length);
+      if(!S.lday||!days.includes(S.lday)) S.lday=days.includes(today())?today():days[0];
+      const rows=L.classesFor(v.program,v.batch,v.section,S.lday,src).map(e=>{ const t=e.time||e.t||'', b=L.slotBounds(t); return b&&{s:b[0],name:L.cleanName(e.name||e.c||''),room:e.location||e.l||''}; }).filter(Boolean);
+      let mine=[]; try{ mine=getMyCourses(); }catch(e){}
+      const has=n=>mine.some(c=>String(c.name).trim().toUpperCase()===n.toUpperCase()&&c.dept===v.program&&c.batch===v.batch&&c.section===v.section);
+      body=`<div class="chips fa" style="margin:16px 0 8px">${days.map(d=>`<button class="chip press" data-a="lday" data-v="${d}" aria-pressed="${d===S.lday}">${d.slice(0,3)}</button>`).join('')}</div>
+        ${rows.length?rows.map((r,i)=>{ const open=S.lopen===i, on=has(r.name);
+          return `<div class="ln"><button class="row press" data-a="lrow" data-v="${i}" aria-expanded="${open}"><span class="t m s mu">${clk(r.s)}</span><span class="n">${esc(r.name)}</span><span class="m s mu">${esc(r.room)}</span>${ico(CHEV_DOWN,18,' class="cv"')}</button>
+            <div class="fold" data-open="${open}"><div><div style="padding:0 0 18px 64px"><button class="chip press" data-a="ladd" data-v="${esc(r.name)}"${on?' aria-pressed="true"':''}>${guest()||!signedIn()?'Log in to save it':on?'In my courses':'Add to my courses'}</button>${S.laddErr&&open?`<p class="note">${WARN}${esc(S.laddErr)}</p>`:''}</div></div></div></div>`; }).join('')
+          :`<p class="mu" style="padding:24px 0;text-align:center">No classes on ${esc(S.lday)}.</p>`}`;
+    }
+    return scr(anim,backBtn(backName())+`<h1 class="ttl">Any timetable</h1><p class="mu lede">Another section, a friend’s class, or one you want to sit in on.</p>
+      <div style="margin-top:16px">${pickerHTML('lookup',run,{label:'Section',text:secName(v)})}</div>${body}`);
+  };
+  function addCourse(v,name){
+    if(!signedIn()){ go('signin',{},'push'); return {ok:false}; }
+    let res;
+    try{ res=addMyCourse({school:v.school||'computing',dept:v.program,batch:v.batch,section:v.section,name}); }catch(e){ res={ok:false}; }
+    if(!res.ok) S.laddErr=res.reason==='duplicate'?'It’s already in your courses.':res.reason==='full'?'Your list is full. Remove a course first.':'That didn’t save. Try again.';
+    else S.laddErr='';
+    return res;
+  }
+
+  /* Add a course ----------------------------------------------------------- */
+  SCREENS.addcourse=function(anim){
+    const run=pickerRun('add',sectionDefs(),ownSeed());
+    const v=run.values;
+    let body='';
+    if(run.done){
+      const src=ttOf(v.school), names=new Set();
+      [v.section,ALL_SECTIONS].forEach(sec=>Object.values(((src[v.program]||{})[v.batch]||{})[sec]||{}).forEach(arr=>(arr||[]).forEach(e=>{ const n=L.cleanName(e.name||e.c||'').trim(); if(n) names.add(n); })));
+      let mine=[]; try{ mine=getMyCourses(); }catch(e){}
+      const list=[...names].sort();
+      body=`<h2 style="margin-top:24px" class="fa">Courses in ${esc(secName(v))}</h2>`+(list.length?list.map(n=>{
+        const on=mine.some(c=>String(c.name).trim().toUpperCase()===n.toUpperCase()&&c.dept===v.program&&c.batch===v.batch&&c.section===v.section);
+        return `<div class="row ln"><span class="n">${esc(n)}</span>${on?'<span class="st"><i></i>Added</span>':`<button class="chip press" data-a="cadd" data-v="${esc(n)}">Add</button>`}</div>`;
+      }).join(''):'<p class="mu" style="padding:16px 0">No courses are published for this section.</p>')+(S.laddErr?`<p class="note">${WARN}${esc(S.laddErr)}</p>`:'');
+    }
+    return scr(anim,backBtn('My courses')+`<h1 class="ttl">Add a course</h1><p class="mu lede">For repeats, electives and classes in another section.</p>
+      <div style="margin-top:16px">${pickerHTML('add',run,{label:'Section',text:secName(v)})}</div>${body}`);
+  };
+
+  /* Your details ----------------------------------------------------------- */
+  SCREENS.details=function(anim){
+    const p=L.profile()||{};
+    const batch=p.manual?p.batch:(typeof profileFullBatch==='function'?profileFullBatch(p):p.batch);
+    const how=travel();
+    return scr(anim,backBtn(backName())+`<h1 class="ttl">Your details</h1>
+      <div class="optb" style="margin-top:16px">${p.manual?'':kv('Name',p.name)+kv('NU ID',p.nuid,true)}${kv('Program',[p.department,batch].filter(Boolean).join(' '))}</div>
+      ${sectionFold('details')}
+      <div class="optb"><button class="opt press" data-a="gohome"><span class="s mu" style="min-width:64px">Getting home</span><span class="n" style="flex:1;font-weight:500">${esc(how?WAYS.find(w=>w[0]===how)[1]:'Not set')}</span>${ico(CHEV_RIGHT,16,' class="mu"')}</button></div>
+      <p class="s mu" style="margin-top:8px">Changing your section updates your day and your alerts right away.</p>`);
+  };
+
+  /* Arcade ----------------------------------------------------------------- */
+  SCREENS.arcade=function(anim){
+    let games=[]; try{ games=L.games(); }catch(e){}
+    return scr(anim,backBtn(backName())+`<h1 class="ttl">Arcade</h1><p class="mu lede">For the gaps between classes.</p>
+      ${games.map(g=>`<button class="row ln press" data-a="play" data-v="${esc(g.id)}"><span class="n">${esc(g.name)}<small>${esc(g.soon?'Coming soon':g.desc)}</small></span><span class="s mu">${g.best&&+g.best>0?'Best '+esc(g.best):''}</span></button>`).join('')}`);
+  };
+
+  /* A friend the roster doesn't know --------------------------------------- */
+  function friendNewDefs(){ return sectionDefs({noSchool:true,school:'computing'}); }
+  SCREENS.friendnew=function(anim){
+    const run=pickerRun('fnew',friendNewDefs(),{program:(keys()||{}).dept,batch:'20'+String(S.newId||'').slice(0,2)});
+    return scr(anim,backBtn('Friends')+`<h1 class="ttl">Add their section</h1><p class="mu lede">${esc(S.newId)} isn’t on the university’s list yet, so fill this in for them.</p>
+      <label class="lab" for="v2-fnm" style="margin-top:16px">Their name</label><div class="fld" style="margin-bottom:16px"><input id="v2-fnm" data-in="fname" autocomplete="off" value="${esc(S.fname||'')}"></div>
+      ${pickerHTML('fnew',run,{label:'Section',text:secName(run.values)})}
+      ${S.fnewErr?`<p class="note">${WARN}${esc(S.fnewErr)}</p>`:''}`);
+  };
+  async function saveFriendNew(){
+    const run=pickerRun('fnew',friendNewDefs());
+    if(!run.done||!(S.fname||'').trim()||S.busy.fnew) return;
+    S.busy.fnew=true;
+    const v=run.values, nuid=S.newId;
+    try{
+      await L.friendAction('request',nuid).catch(e=>{ if(e.code!=='incoming_pending') throw e; });
+      try{ L.writeFriends([...L.readFriends(),{nuid,name:S.fname.trim(),school:'computing',department:v.program,batch:v.batch,section:v.section}]); }catch(e){}
+      S.fname=''; delete PK.fnew; S.fnewErr='';
+      go('friends',{},'pop');
+    }catch(e){ S.fnewErr=!navigator.onLine?'You’re offline, so the request wasn’t sent.':(e.message||'That didn’t work. Try again.'); rerender(); }
+    finally{ S.busy.fnew=false; }
+  }
+
+  /* Exams: papers, seat, show-up ------------------------------------------- */
+  let seatState='idle';
+  function loadSeats(){
+    if(seatState!=='idle'||typeof loadSeatingPlanData!=='function') return;
+    seatState='loading';
+    loadSeatingPlanData().then(()=>{ seatState='done'; },()=>{ seatState='failed'; })
+      .then(()=>{ if(['exams','today'].includes(S.tab)) rerender(); });
+  }
+  function seatFor(paper){
+    if(seatState!=='done'||typeof findSeatingMatches!=='function') return null;
+    const p=L.profile(); if(!p||!p.nuid) return null;
+    const name=paperName(paper);
+    const m=findSeatingMatches(p.nuid).find(s=>typeof examCourseNamesMatch==='function'?examCourseNamesMatch(s.paper||'',name):String(s.paper||'').toLowerCase().includes(name.toLowerCase()));
+    return m&&m.seat?m:null;
+  }
+  let examDoc=null, examDocState='idle';
+  function loadExamDoc(){
+    if(examDocState!=='idle'||typeof loadExamScheduleData!=='function') return;
+    examDocState='loading';
+    loadExamScheduleData().then(d=>{ examDoc=d; examDocState='done'; },()=>{ examDocState='failed'; })
+      .then(()=>{ if(S.tab==='exams') rerender(); });
+  }
+  function examPickDefs(kind){
+    const rows=kind==='show'?((typeof _showupData!=='undefined'&&_showupData&&_showupData.exams)||[]):((examDoc&&examDoc.exams)||[]);
+    return [{key:'dept',label:'Department',opts:()=>[...new Set(rows.flatMap(e=>Object.keys(e.sections||{})))].sort().map(d=>({v:d,n:d}))},
+      {key:'batch',label:'Batch',opts:v=>[...new Set(rows.filter(e=>e.sections&&e.sections[v.dept]).map(e=>String(e.batch||'')).filter(Boolean))].sort().map(b=>({v:b,n:b}))}];
+  }
+  const dm=d=>{ if(!d) return ['—','']; const x=new Date(d+'T00:00:00Z'); return [x.getUTCDate(),x.toLocaleDateString('en-GB',{month:'short',timeZone:'UTC'})]; };
+  const exRow=(d,n,t,tag)=>{ const [dd,mm]=dm(d); return `<div class="row ln" style="min-height:76px"><span style="width:44px;text-align:center;flex:none"><span class="m" style="display:block;font-size:20px;line-height:28px">${dd}</span><span class="s mu" style="display:block">${esc(mm)}</span></span><span class="n">${esc(n)}<small class="m">${esc(t)}</small></span>${tag||''}</div>`; };
+  SCREENS.exams=function(anim){
+    const k=keys(), member=signedIn()&&!guest();
+    const tab=S.exTab||0;
+    const head=backBtn(S.from==='today'?'Today':'Explore')+'<h1 class="ttl">Exams</h1>'
+      +`<div class="seg" style="position:relative;display:flex;background:var(--vt-sunk);border-radius:var(--vt-r-full);padding:4px;margin:16px 0"><span aria-hidden="true" style="position:absolute;top:4px;bottom:4px;left:4px;width:calc((100% - 8px) / 3);border-radius:var(--vt-r-full);background:var(--vt-pop);box-shadow:0 1px 3px rgba(23,23,28,.16);transition:transform var(--vt-normal) var(--vt-ease);transform:translateX(${tab*100}%)"></span>
+        ${['Papers','Seat','Show-up'].map((n,i)=>`<button class="press" style="position:relative;flex:1;height:44px;text-align:center;font:var(--vt-text-small);font-weight:500;border-radius:var(--vt-r-full);color:${tab===i?'var(--vt-ink)':'var(--vt-quiet)'}" data-a="extab" data-v="${i}" aria-pressed="${tab===i}">${n}</button>`).join('')}</div>`;
+    let body='';
+    if(tab===0){
+      loadExamDoc(); loadSeats();
+      let papers=null;
+      if(member&&k){ try{ papers=L.myUpcomingPapers(k); }catch(e){ papers=[]; } if(papers===null) L.ensureMyExams().then(()=>{ if(S.tab==='exams') rerender(); }); }
+      if(member){
+        if(papers===null) body+=`<div class="loud" style="background:var(--vt-sunk);justify-content:center;gap:16px" role="status" aria-label="Loading exams"><i class="bone" style="width:90px"></i><i class="bone" style="width:150px"></i></div>`;
+        else if(papers.length){
+          const p=papers[0], d=Math.round((Date.parse(p.date+'T00:00:00Z')-Date.parse(L.campusDateKey()+'T00:00:00Z'))/86400000), seat=seatFor(p);
+          body+=`<div class="loud fa"><span class="s">${p.start<=Date.now()?'Now':d<=0?'Today':d===1?'Tomorrow':'In '+d+' days'}</span><span><span class="big2">${esc(paperName(p))}</span><span class="mask m big3"><span>${esc(seat?seat.seat:(p.startLabel||p.label||''))}</span></span></span><span class="s">${seat?'Room '+esc(seat.class||'')+', '+esc(longDate(p.date)):esc(longDate(p.date))+(p.endLabel?', until '+esc(p.endLabel):'')+'. Seating plan isn’t out yet.'}</span></div>`
+            +(papers.length>1?'<h2 style="margin-top:24px">After that</h2>'+papers.slice(1).map(x=>exRow(x.date,paperName(x),x.label||'')).join(''):'');
+        }else body+=`<div class="soft card"><span class="s mu">Exams</span><span class="big2">No papers coming up</span><span class="s mu">Your next schedule shows up here once it’s out.</span></div>`;
+        body+=`<h2 style="margin-top:28px">Another batch</h2>`;
+      }
+      if(examDocState==='failed') body+=`<p class="note">${WARN}The exam schedule couldn’t load. Try again later.</p>`;
+      else if(examDocState!=='done') body+=`<div class="row" role="status"><i class="bone" style="width:160px"></i></div>`;
+      else{
+        const run=pickerRun('exam',examPickDefs('paper'),member?{}:ownSeedExam());
+        body+=pickerHTML('exam',run,{label:'Batch',text:[run.values.dept,run.values.batch].join(' ')});
+        if(run.done){
+          const rows=((examDoc&&examDoc.exams)||[]).filter(e=>e.sections&&e.sections[run.values.dept]&&e.batch===run.values.batch).slice().sort(typeof compareExamDateTime==='function'?compareExamDateTime:()=>0);
+          body+=rows.length?rows.map(e=>exRow(e.date,paperName(e),e.time||'')).join(''):'<p class="mu" style="padding:16px 0">No papers published for that batch.</p>';
+        }
+      }
+    }else if(tab===1){
+      loadSeats();
+      if(S.sid==null){ const p=L.profile(); S.sid=p&&p.nuid||''; }
+      body+=`<label class="lab" for="v2-sid">NU ID or name</label><div class="fld"><input id="v2-sid" class="m" data-in="sid" value="${esc(S.sid)}" autocomplete="off" spellcheck="false"></div><div id="v2-seat" style="margin-top:16px">${seatBody()}</div>`;
+    }else{
+      loadShowups();
+      const td=L.campusDateKey();
+      if(showupState==='failed') body+=`<p class="note">${WARN}The show-up schedule couldn’t load. Try again later.</p>`;
+      else if(showupState!=='done') body+=`<div class="row" role="status"><i class="bone" style="width:160px"></i></div>`;
+      else{
+        let rows=null;
+        if(member) rows=(showups||[]);
+        else{ const run=pickerRun('show',examPickDefs('show')); body+=pickerHTML('show',run,{label:'Batch',text:[run.values.dept,run.values.batch].join(' ')}); if(run.done&&typeof showupForDeptBatch==='function') rows=showupForDeptBatch(run.values.dept,run.values.batch); }
+        if(rows) body+=rows.length?rows.filter(e=>!e.date||e.date>=td).map(e=>exRow(e.date,e.course||e.code||'Show-up',[e.time||'Time to be announced',e.venue].filter(Boolean).join(', '),e.cancelled?'<span class="st"><i class="c"></i>Cancelled</span>':'')).join('')||'<p class="mu" style="padding:16px 0">No show-ups coming up.</p>'
+          :'<p class="mu" style="padding:16px 0">No show-ups listed for these courses.</p>';
+      }
+    }
+    return scr(anim,head+`<div class="fa">${body}</div>`);
+  };
+  function ownSeedExam(){ const p=L.profile(); if(!p) return {}; try{ return {dept:profileDeptCode(p),batch:profileFullBatch(p)}; }catch(e){ return {}; } }
+  function seatBody(){
+    const q=String(S.sid||'').trim();
+    if(seatState==='failed') return `<p class="note">${WARN}The seating plan couldn’t load. Try again later.</p>`;
+    if(seatState!=='done') return `<div class="loud" style="background:var(--vt-sunk);justify-content:center;gap:16px" role="status" aria-label="Loading the seating plan"><i class="bone" style="width:90px"></i><i class="bone" style="width:150px"></i></div>`;
+    if(!q) return `<div class="empty" style="margin-top:32px"><p class="nm">Find a seat</p><p class="mu">Type an NU ID like 25i-1234, or a name.</p></div>`;
+    const m=findSeatingMatches(q);
+    if(!m.length) return `<div class="empty" style="margin-top:32px"><p class="nm">No seat for that yet</p><p class="mu">If the plan just came out, try again in a while.</p></div>`;
+    if(m.length===1){ const s=m[0]; return `<div class="loud fa"><span class="s">${esc(s.paper||'Exam')}</span><span><span class="big2">Room ${esc(s.class||'—')}</span><span class="mask m big3"><span>${esc(s.seat||'—')}</span></span></span><span class="s">${esc([s.name,s.time].filter(Boolean).join(', '))}</span></div><p class="s mu" style="margin-top:12px">Other seats show up here as each plan comes out.</p>`; }
+    return `<h2>${m.length>20?'First 20 of '+m.length:m.length} matches</h2>`+m.slice(0,20).map(s=>`<div class="row ln"><span class="n">${esc(s.name||s.nuid||'')}<small class="m">${esc([s.nuid,s.paper].filter(Boolean).join(', '))}</small></span><span class="m s">${esc((s.class||'')+' '+(s.seat||''))}</span></div>`).join('');
+  }
+
   /* ── Undo message ───────────────────────────────────────────────────── */
   let undoTimer=null;
   function showUndo(word,fn){
@@ -1015,18 +1527,49 @@
 
   /* ── Menus and theme ────────────────────────────────────────────────── */
   function closeMenus(paint=true){ S.menu=false; S.dmenu=false; if(paint&&app) paintChrome(); }
+  // DESIGN.md: the new theme spreads from the switch like ink, 600 ms. The old
+  // screen is copied underneath with its colours pinned, and the live one is
+  // revealed through a wobbling circle (the prototype's ink()).
+  const TOKENS=['--vt-bg','--vt-sunk','--vt-deep','--vt-pop','--vt-pressed','--vt-ink','--vt-quiet','--vt-line','--vt-main','--vt-on-main','--vt-link','--vt-accent','--vt-btn','--vt-btn-text','--vt-switch-off','--vt-scrim','--vt-shadow','--vt-led','--vt-led-glow'];
+  let inkFrame=0, inkOld=null;
   function ink(btn){
     const next=html.dataset.mobileTheme==='dark'?'light':'dark';
     const apply=()=>{ L.setMobileTheme(next==='dark'); paintMenu(); };
-    if(calm()||!document.startViewTransition){ apply(); return; }
-    const sw=(btn.querySelector('.sw')||btn).getBoundingClientRect();
-    const x=sw.left+sw.width/2, y=sw.top+sw.height/2;
-    const far=Math.hypot(Math.max(x,innerWidth-x),Math.max(y,innerHeight-y));
-    const vt=document.startViewTransition(apply);
-    vt.ready.then(()=>{
-      html.animate({clipPath:[`circle(18px at ${x}px ${y}px)`,`circle(${far*1.05}px at ${x}px ${y}px)`]},
-        {duration:600,easing:'cubic-bezier(.22,1,.36,1)',pseudoElement:'::view-transition-new(root)'});
-    }).catch(()=>{});
+    cancelAnimationFrame(inkFrame);
+    if(inkOld){ inkOld.remove(); inkOld=null; face.style.clipPath=''; }
+    if(calm()){ apply(); return; }
+    const fr=face.getBoundingClientRect(), br=(btn.querySelector('.sw')||btn).getBoundingClientRect();
+    const x=br.left+br.width/2-fr.left, y=br.top+br.height/2-fr.top, w=fr.width, h=fr.height;
+    const cs=getComputedStyle(html);
+    const old=face.cloneNode(true);
+    old.classList.add('frozen'); old.inert=true; old.setAttribute('aria-hidden','true');
+    TOKENS.forEach(t=>old.style.setProperty(t,cs.getPropertyValue(t)));
+    old.style.zIndex='0';
+    old.querySelectorAll('.lm').forEach(e=>e.remove());
+    const a=face.querySelector('.scr'), b=old.querySelector('.scr'); if(a&&b) b.scrollTop=a.scrollTop;
+    face.style.zIndex='1';
+    app.insertBefore(old,face);
+    inkOld=old;
+    face.style.clipPath=`circle(0px at ${x}px ${y}px)`;
+    apply();
+    const far=Math.hypot(Math.max(x,w-x),Math.max(y,h-y))*1.12;
+    const waves=[3,5,8,13].map((n,i)=>[n,[.5,.3,.22,.12][i],Math.random()*6.28]);
+    let t0=0;
+    const draw=now=>{
+      if(!t0) t0=now;
+      const t=Math.min(1,(now-t0)/600), g=t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2;
+      if(t>=1){ face.style.clipPath=''; face.style.zIndex=''; if(inkOld){ inkOld.remove(); inkOld=null; } return; }
+      const pts=[];
+      for(let i=0;i<96;i++){
+        const an=i/96*6.2832; let q=0;
+        waves.forEach(([n,amp,ph])=>{ q+=amp*Math.sin(n*an+ph+t*1.2); });
+        const r=18*Math.min(1,t*6)+far*g*(1+.2*q*(1-g*.7));
+        pts.push((x+Math.cos(an)*r).toFixed(1)+'px '+(y+Math.sin(an)*r).toFixed(1)+'px');
+      }
+      face.style.clipPath='polygon('+pts.join(',')+')';
+      inkFrame=requestAnimationFrame(draw);
+    };
+    inkFrame=requestAnimationFrame(draw);
   }
 
   /* ── Actions ────────────────────────────────────────────────────────── */
@@ -1047,7 +1590,14 @@
     pickday(v){ S.dmenu=false; S.day=v===today()?null:v; S.at=null; S.moved=v!==today(); buildToday(); },
     wholeweek(){ closeMenus(false); push('week',{wk:null}); },
     tonow(){ S.day=null; S.at=null; S.moved=false; buildToday(); },
-    item(v){ const i=+v; if(performance.now()-dragged>80&&i!==curIndex()) to(i); },
+    item(v){
+      const i=+v;
+      if(performance.now()-dragged<=80) return;
+      if(i!==curIndex()){ to(i); return; }
+      // Double-tapping the open card opens the arcade, as it always has.
+      const now=performance.now();
+      if(now-(S.lastTap||0)<350){ S.lastTap=0; push('arcade'); } else S.lastTap=now;
+    },
     fan(){ S.fan=!S.fan; S.one=-1; const hd=stage.querySelector('.dayhd'); if(hd) layoutPins(hd); place(true); },
     pinone(v){ const i=+v; S.lastOne=i; S.one=S.one===i?-1:i; const hd=stage.querySelector('.dayhd'); if(hd) layoutPins(hd); },
     oneback(){ S.one=-1; const hd=stage.querySelector('.dayhd'); if(hd) layoutPins(hd); },
@@ -1056,7 +1606,30 @@
     dark(v,b){ ink(b); },
     classic(){ L.setDevUi(false); },
     exammode(){ setDemoExamMode(!demoExamMode()); S.at=null; paintMenu(); },
-    logout(){ closeMenus(false); unmount(); L.signOut(); },
+    logout(){ closeMenus(false); L.signOut(); S.guest=false; Object.assign(auth,{nu:'',code:'',pending:null,b:'idle',err:'',err2:'',note:'',hint:''}); S.pushed=0; go('signin',{},'tab'); },
+    login(){ closeMenus(false); S.guest=false; go('signin',{},'push'); },
+    details(){ closeMenus(false); push('details'); },
+    notify(){ closeMenus(false); push('notify'); },
+    newstudent(){ store.set(NEW_STUDENT_KEY,!store.get(NEW_STUDENT_KEY,false)); paintMenu(); },
+    signin(){ doSignIn(); },
+    resend(){ resendCode(); },
+    otherid(){ if(typeof clearAuthPending==='function') clearAuthPending(); Object.assign(auth,{nu:'',code:'',pending:null,err:'',err2:'',note:'',b:'idle'}); paintSignin(); },
+    asguest(){ S.guest=true; L.setSkipped(true); S.pushed=0; go('explore',{},'tab'); },
+    fse(){ delete PK.manual; push('manual'); },
+    pk(v){ const [id,key,...rest]=v.split('|'); const val=rest.join('|'); const defs={lookup:lookupDefs,add:sectionDefs,reg:regDefs,manual:manualDefs,fnew:friendNewDefs,exam:()=>examPickDefs('paper'),show:()=>examPickDefs('show')}[id]; if(!defs) return; pickerPick(id,key,val,defs()); S.lopen=-1; S.laddErr=''; rerender(); },
+    pkopen(v){ const [id,key]=v.split('|'); const st=pk(id); st.open=st.open===key?null:key; rerender(); },
+    secopen(){ S.secOpen=!S.secOpen; rerender(); },
+    setsec(v){ L.changeProfileSection(v); S.secOpen=false; rerender(); },
+    bell(){ flipBell(); },
+    pref(v){ if(!bell.on) return; try{ const on=!readNotifPrefs()[v]; onNotificationPrefChange(v,on); }catch(e){} rerender(); },
+    lday(v){ S.lday=v; S.lopen=-1; rerender(); },
+    lrow(v){ S.lopen=S.lopen===+v?-1:+v; S.laddErr=''; rerender(); },
+    ladd(v){ addCourse(pk('lookup').v,v); rerender(); },
+    cadd(v){ addCourse(pk('add').v,v); rerender(); },
+    gohome(){ push('bus'); },
+    play(v){ const g=(L.games()||[]).find(x=>x.id===v); if(!g) return; if(g.soon){ push('partner',{soonGame:g.name}); return; } markTried('arcade'); openLegacy('game',false,v); },
+    extab(v){ S.exTab=+v; rerender(); },
+    setupskip(){ finishSetup(); },
     legacy(v){ openLegacy(v); },
     open(v){ openPlace(v); },
     tipgo(){ const t=tips()[0]; if(t) t[4](); },
@@ -1064,7 +1637,7 @@
     hit(v){ const h=hitList[+v]; if(h) h.go(); },
     block(v){ S.block=v; S.roomOpen=''; rerender(); },
     room(v){ S.roomOpen=S.roomOpen===v?'':v; rerender(); },
-    way(v){ store.set(K.travel,v); S.reBus=true; rerender(); },
+    way(v){ store.set(K.travel,v); if(S.tab!=='setup') S.reBus=true; rerender(); },
     line(v){ S.line=v; const p=L.busPick()||{}; L.saveBusPick({route:v,stop:p.route===v?p.stop:''}); store.set(K.travel,'bus'); rerender(); },
     stop(v){ const p=L.busPick()||{}; L.saveBusPick({route:S.line||p.route,stop:v}); rerender(); },
     teacher(v){ S.teacherOpen=S.teacherOpen===+v?-1:+v; const b=app.querySelector('#v2-tb'); if(b) b.innerHTML=teacherBody(); },
@@ -1093,7 +1666,12 @@
       S.confirmRemove=''; S.pal=''; rerender();
     },
     async accept(v,b){ b.disabled=true; try{ await L.friendAction('accept',v); }catch(e){ L.friendServer().error=e.message; } rerender(); },
-    async decline(v,b){ b.disabled=true; try{ await L.friendAction('decline',v); }catch(e){ L.friendServer().error=e.message; } rerender(); },
+    decline(v){
+      S.declining=v; rerender();
+      let undone=false;
+      showUndo('Request',()=>{ undone=true; S.declining=''; if(S.tab==='friends') rerender(); });
+      setTimeout(async()=>{ if(undone) return; try{ await L.friendAction('decline',v); }catch(e){ L.friendServer().error=e.message; } S.declining=''; if(S.tab==='friends') rerender(); },5000);
+    },
     async cancelreq(v,b){ b.disabled=true; try{ await L.friendAction('cancel',v); }catch(e){ L.friendServer().error=e.message; } rerender(); },
     sendreq: sendRequest,
     closesheet: closeSheet,
@@ -1116,6 +1694,11 @@
   }
   function onInput(e){
     const k=e.target.dataset&&e.target.dataset.in; if(!k) return;
+    if(k==='nu'){ auth.nu=e.target.value; if(auth.err||auth.b==='bad'){ auth.err=''; auth.b='idle'; const n=document.getElementById('v2-nidn'); if(n) n.textContent=''; app.querySelectorAll('[data-a="signin"]>span').forEach((sp,i)=>{ sp.dataset.on=String(i===0); }); } return; }
+    if(k==='code'){ e.target.value=e.target.value.replace(/\D/g,'').slice(0,6); auth.code=e.target.value; return; }
+    if(k==='regname'){ reg.name=e.target.value; paintDock(); return; }
+    if(k==='fname'){ S.fname=e.target.value; paintDock(); return; }
+    if(k==='sid'){ S.sid=e.target.value; const b=app.querySelector('#v2-seat'); if(b) b.innerHTML=seatBody(); return; }
     if(k==='q'){ S.q=e.target.value; const b=app.querySelector('#v2-exb'); if(b) b.innerHTML=exploreBody(); }
     if(k==='tq'){ S.teacherQ=e.target.value; S.teacherOpen=-1; const b=app.querySelector('#v2-tb'); if(b) b.innerHTML=teacherBody(); }
     if(k==='fid'&&(S.ferr||S.f===3)){ S.ferr=''; S.f=0; const n=sheet.querySelector('#v2-frn'); if(n) n.innerHTML=''; sheet.querySelectorAll('.btn>span').forEach((sp,i)=>{ sp.dataset.on=String(i===0); }); }
@@ -1127,6 +1710,7 @@
       return;
     }
     if(e.key==='Enter'&&e.target.id==='v2-fid'){ sendRequest(); return; }
+    if(e.key==='Enter'&&(e.target.id==='v2-nid'||e.target.id==='v2-cd')){ doSignIn(); return; }
     if(S.tab==='today'&&dayEl&&!S.sheet&&!S.menu&&!S.dmenu&&(e.key==='ArrowDown'||e.key==='ArrowUp')&&!/input|textarea/i.test(e.target.tagName)){
       e.preventDefault();
       const t=clamp(curIndex()+(e.key==='ArrowDown'?1:-1),0,list.length-1);
@@ -1139,7 +1723,7 @@
     clearTimeout(refreshTimer);
     refreshTimer=setTimeout(()=>{
       if(!app||S.legacy||drag) return;
-      roomCache.key='';
+      roomCache.key=''; dataAt=nowMin();
       if(S.tab==='today') buildToday();
       else if(!['faculty','explore'].includes(S.tab)||!document.activeElement||document.activeElement.tagName!=='INPUT') rerender();
       else paintChrome();
@@ -1190,16 +1774,18 @@
     html.classList.remove('v2-boot');
     const m=String(location.hash||'').match(/^#\/([a-z]+)/);
     const r=m?m[1]:'today';
-    S.tab=TABS.includes(r)||INNER_SCREENS.includes(r)?r:'today';
+    S.tab=TABS.includes(ALIAS[r]||r)||INNER_SCREENS.includes(ALIAS[r]||r)?(ALIAS[r]||r):'today';
+    if(!signedIn()) S.tab='signin';
     if(INNER_SCREENS.includes(S.tab)) S.from=S.tab==='rooms'||S.tab==='exams'?'explore':'explore';
     renderScreen('none');
-    if(LEGACY[r]) openLegacy(r,true);
     app.addEventListener('click',onClick);
     app.addEventListener('input',onInput);
     app.addEventListener('keydown',onKey);
     app.addEventListener('pointerdown',()=>app.removeAttribute('data-kb'),true);
     window.addEventListener('hashchange',onHash);
     window.addEventListener('popstate',onHash);
+    const net=()=>{ if(S.tab==='today') paintStrip(); };
+    window.addEventListener('online',net); window.addEventListener('offline',net);
     document.addEventListener('vtable:data',onData);
     document.addEventListener('vtable:account',onData);
     window.addEventListener('resize',()=>{ if(S.tab==='today'){ const hd=stage.querySelector('.dayhd'); if(hd) layoutPins(hd); place(false); paintStrip(); } });

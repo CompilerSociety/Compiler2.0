@@ -3718,6 +3718,9 @@ function demoRemoved(){
 function demoRows(day){
   const removed=demoRemoved();
   const rows=[];
+  // Courses added on the test account come from the real timetable, so adding
+  // one can be tried out too.
+  try{ getAddedCourses().forEach(c=>resolveMyCourseRows(c).forEach(r=>{ if(!day||r.day===day) rows.push(r); })); }catch(e){}
   Object.keys(DEMO_WEEK).forEach(d=>{
     if(day&&d!==day) return;
     DEMO_WEEK[d].forEach(([name,time,location,note])=>{
@@ -3726,13 +3729,17 @@ function demoRows(day){
         course:{school:'computing',dept:'BS CS',batch:'2025',section:'A',name,isDefault:true}});
     });
   });
+  const order=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+  rows.sort((a,b)=>(order.indexOf(a.day)-order.indexOf(b.day))||(slotToMinutes(String(a.time).split('-')[0])-slotToMinutes(String(b.time).split('-')[0])));
   return rows;
 }
 function demoCourses(){
   const removed=demoRemoved();
   const names=[...new Set(Object.values(DEMO_WEEK).flat().map(r=>r[0]))];
-  return names.filter(n=>!removed.includes(n.toUpperCase()))
+  const own=names.filter(n=>!removed.includes(n.toUpperCase()))
     .map(name=>({school:'computing',dept:'BS CS',batch:'2025',section:'A',name,isDefault:true}));
+  let added=[]; try{ added=getAddedCourses(); }catch(e){}
+  return [...own,...added];
 }
 // Papers dated from today, so exam mode always has one on now and more ahead.
 function demoPapers(){

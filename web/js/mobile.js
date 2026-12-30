@@ -3318,6 +3318,11 @@
     friendAction, friendScope, friendClassesFor, friendSource, loadFriendSchool, isOwnFriendId,
     friendsSignedIn, setMobileTheme, isDevAccount, devUiOn, setDevUi,
     openArcade, openCoursesSheet, openFriends,
+    availableSectionsForProfile, changeProfileSection, setSkipped, skipped, ttFor,
+    games:()=>GAMES.map(g=>({id:g.id,name:g.name,desc:g.desc,soon:!!g.soon,unit:g.unit||'',best:g.soon?'':bestFor(g)})),
+    playGame(id){ openArcade(); const g=GAMES.find(x=>x.id===id); if(g&&!g.soon) startGame(g); },
+    selfFriendQuote:()=>[SELF_FRIEND_MESSAGE,SELF_FRIEND_URDU],
+    manualSchools:()=>({...MANUAL_SCHOOLS}),
     go:(next)=>go(next),
     route:()=>route,
     signOut(){

@@ -10,10 +10,10 @@ Rebuild VTable's phone interface to match the prototype, on real data, following
 
 1. `docs/design/DESIGN.md`: the rules. They win over anything unclear in the prototype.
 2. This file: what to build, and where the prototype and reality differ.
-3. `docs/design/reference/screens/`: 23 pictures, one per state.
+3. `docs/design/reference/screens/`: pictures of every screen and state.
 4. `docs/design/reference/VTable-prototype.html`: the working prototype.
 
-**To open the prototype,** serve the repo root (`python3 -m http.server 8000`) and visit `/docs/design/reference/VTable-prototype.html`. Add `?start=` with `day`, `moved`, `drive`, `light`, `explore`, `rooms`, `bus`, `events`, `exams`, `teachers`, `friends` or `setup`, and `&theme=dark`.
+**To open the prototype,** serve the repo root (`python3 -m http.server 8000`) and visit `/docs/design/reference/VTable-prototype.html`. Add `?start=` with `day`, `moved`, `drive`, `light`, `explore`, `rooms`, `bus`, `events`, `exams`, `teachers`, `friends`, `setup`, `code`, `confirm`, `register`, `manual`, `guest`, `papers`, `dayoff`, `offline`, `seat`, `showup`, `examguest`, `lookup`, `courses`, `addcourse`, `details`, `notify`, `requests`, `friendnew`, `arcade`, `game`, `gameover`, `roomsoff`, `eventsoff` or `busoff`, and `&theme=dark`.
 
 The prototype is a reference, not code to ship. Its `{{holes}}`, `sc-if`, `support.js` and React are only its viewer. Its CSS values, geometry and motion are final, so take those. **All its data is invented.**
 
@@ -25,30 +25,41 @@ This is the part most likely to go wrong. Never fill a gap with invented data.
 
 | The prototype shows | Reality | Do this |
 | --- | --- | --- |
-| Log in with an NU ID only | An emailed 6-digit code comes next (`doSignIn`, `showSigninCode`) | Keep the real flow. After Continue, the code field unfolds under the NU ID in the same style. Keep the pending-code restore and error handling |
-| Teacher names on class cards, and an "About the teacher" button | Timetable entries hold name, room, time and note, with no teacher | Leave teachers off class cards. See decision 1 |
-| "Moved", with the old room | Notes only say "Cancelled" or "Rescheduled" (`extractNote`) | Copper dot plus that word. Never state an old room. A cancelled class doesn't count towards when the day ends |
-| Classes on Today all year | In exam season Today lists papers instead (`myUpcomingPapers`, `renderPapersToday`) | Keep it. A paper is an item in the day like a class. Its room line says "Seating plan isn't out yet" until there is one |
-| Five weekdays | The data also has Saturday classes | Show Saturday in the day menu when that student has a class on it |
+| An email code after the NU ID, where any six digits work and `000000` fails | The real code flow is `doSignIn`, `showSigninCode` and `restoreSigninCode` | Keep the real flow and its error messages. Restore a pending code after a reload, as today |
+| "Rescheduled" on a class | Notes only say "Cancelled" or "Rescheduled" (`extractNote`) | Copper dot plus that word. Never state an old room. A cancelled class doesn't count towards when the day ends |
+| Exam papers on Today, one with a seat | Papers come from `myUpcomingPapers`. Seats come from the seating plan, which arrives later | Show the seat and room once the plan has them. Until then the big line is the start time and the card says "Seating plan isn't out yet" |
+| Saturday only as a day off | The data also has Saturday classes | Show Saturday in the day menu when that student has a class on it |
 | Bus times | `BUS_API` is `null` in `mobile.js`, so there are none | Build against the shape in the comment above `BUS_API`, testing with `?busdemo=1`. While it's off, choosing the bus still works, and the day ends with "You're free from" the finish time plus "Bus times are coming soon" |
 | "Home by 7:50" | A stop only sometimes has its own `from_uni` time | Show it only when the stop has one. Otherwise give the time the bus leaves |
 | Events | The Events screen is a "coming soon" page. `events-backend/` serves `GET /api/events` but isn't connected | Build it behind one constant like `BUS_API`. While it's off, show an honest empty state, and leave events out of the day and out of setup |
 | Friends' status | Works out from their timetable, for accepted friends only (`api/friends.mjs`) | Calculate it on the device. Keep requests, accept, decline and cancel. Design them as rows |
-| "Project partner" and "Arcade" | Partner is coming soon. The arcade works | Keep both as rows in Explore |
+| "Project partner" and "Arcade" | Partner is coming soon. The arcade works | Keep both as rows in Explore. Double-tapping the open card on Today still opens the arcade |
 
 If the events or bus service runs on another host, add that host to `connect-src` in `vercel.json`.
 
-## Screens the prototype doesn't cover
+## The smaller screens
 
-These exist today and must keep working. Restyle them with the parts in `DESIGN.md`, and don't remove features.
+These all exist in the prototype now. Keep the logic in `mobile.js` and `app.js` and change what people see.
 
-- **Lookup of any section or course.** It loses its tab. Reach it from search ("CS-A") and from a row in Explore.
-- New student registration, the FSE manual setup and the profile confirmation
-- My courses: adding, removing, repeats, changing section
-- Notifications: permission, categories, install prompt
-- Exams: schedule, seating search and show-up, including department and batch filters for guests
-- Free rooms: block, floor, day, and the exam-season message
-- Guest mode, the arcade games and leaderboard, and the self-friend quote
+| Screen | `?start=` | Real code | Notes |
+| --- | --- | --- | --- |
+| Email code | `code` | `showSigninCode` | Unfolds under the NU ID. "Send it again" follows the real cooldown |
+| Is this you? | `confirm` | `renderOnboard` | Section can be fixed on the spot. The switch asks for notification permission, so it only turns on once the phone says yes |
+| New student | `register` | `renderRegister`, `saveRegistration` | Only offer programs that publish this batch |
+| Engineering setup | `manual` | `renderManual`, `saveManual` | Section level only, kept on the device |
+| Guest | `guest` | `skipped`, `lockedHTML` | Today and Friends explain themselves. Everything in Explore still works |
+| Exam season | `papers` | `renderPapersToday` | The same list as a normal day, with papers in it |
+| Offline | `offline` | none yet | One quiet line above the button, with the time the copy was saved |
+| Exams | `exams`, `seat`, `showup`, `examguest` | `renderExamSchedule`, `runSeatSearch`, `renderShowup` | Members see their own. Guests get the picker. Members also need a way to see the full schedule for any batch: put it under the list as "Another batch". Seat search also takes a name today; keep that and list the matches |
+| Any timetable | `lookup` | `renderLookup`, `addLookupCourse` | Replaces the Lookup tab. Opens on your own program and batch |
+| My courses | `courses`, `addcourse` | `renderCoursesList`, `addMyCourse` | Removing is undoable. Handle "already added" and "list is full" |
+| Your details | `details` | `renderProfile`, `changeProfileSection` | Replaces the profile page, with Notifications |
+| Notifications | `notify` | `NOTIFICATION_CATEGORIES`, `enableSeatAlerts` | Turning on waits for the phone. If the browser blocks it, say so under the switch and how to allow it. Leave out the free-room digest until it exists |
+| Friends | `requests`, `friendnew` | `friendAction`, `lookupFriend` | Requests come first. Also show "Request sent" on people who haven't accepted, with a way to cancel |
+| Free rooms, paused | `roomsoff` | `roomAvailabilityMessage` | Use the real message. Picking a block groups rooms by floor |
+| Arcade | `arcade`, `gameover` | `GAMES`, `onGameOver` | The game canvas fills the space. Leaderboard stays. Chess says "Coming soon" |
+
+**Also keep:** the install prompt, and the couplet people get when they try to add themselves as a friend.
 
 **Desktop isn't designed yet.** From 768 px up the same markup is laid out by `web/css/desktop.css`. It must keep working and looking right while the phone changes. Say in your plan how you'll protect it.
 
@@ -69,7 +80,9 @@ This is the heart of the redesign, and the hardest part. The logic is in the pro
 
 | Open item | Button |
 | --- | --- |
-| Class | See decision 1 |
+| Class | See whole week (see decision 1) |
+| Paper | Find your seat, or See all papers |
+| Day off | See whole week |
 | Gap | See all free rooms |
 | Event | About this event |
 | Bus | Bus times and stops |
@@ -115,7 +128,7 @@ This is the heart of the redesign, and the hardest part. The logic is in the pro
 
 Ask these before the phase that needs them. The suggestion is what to do if there's no answer.
 
-1. **The main button during a class** (phase 4). "About the teacher" isn't possible with today's data. Suggested: "See whole week".
+1. **The main button during a class** (phase 4). The timetable has no teacher names, so "About the teacher" isn't possible. The prototype uses "See whole week". Suggested: keep that.
 2. **Desktop** (phase 3). Suggested: keep today's desktop until it gets its own design.
 3. **Events and bus** (phases 5 and 7). When do the services go live, and at which address? Suggested: build both switched off.
 4. **The maintenance notice** in `web/js/announcement.js` pops up every time the app opens, which goes against the "no pop-ups" rule. Suggested: turn it into a single line at the top of Today when it's needed.

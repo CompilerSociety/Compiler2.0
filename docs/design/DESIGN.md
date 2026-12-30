@@ -35,7 +35,7 @@ Black, white and grey do nearly all the work: about 62% ground, 24% ink and grey
 | `--vt-quiet` | `#5f5f6b` | `#a2a2ad` | Supporting text |
 | `--vt-main` | `#6057e8` | `#6057e8` | Now, free, done, switches that are on |
 | `--vt-link` | `#4f46d0` | `#aaa6ff` | Small indigo text and icons |
-| `--vt-accent` | `#ca7834` | `#db8845` | Moved, cancelled, failed, needs a look |
+| `--vt-accent` | `#ca7834` | `#db8845` | Rescheduled, cancelled, failed, needs a look |
 | `--vt-btn` | `#17171c` | `#056c6b` | Main buttons and selected options |
 | `--vt-btn-text` | `#ffffff` | `#f1f1f4` | Text on those |
 
@@ -126,6 +126,8 @@ Each part has one job. Use these before inventing anything. A new part joins thi
 - **Switcher:** two or three views of the same thing, with a sliding thumb.
 - **Switch:** on or off, takes effect right away. Never needs a Save button.
 - **Option row:** a card with a round tick, for one-tap questions.
+- **Picker:** for school, program, batch and section. Asks one thing at a time, starts from a good guess (your own program and batch), and clears what comes after when you change an earlier answer. When it is done it folds into one line, "BS CS 2025-B", that opens again on a tap. Never show all the chip rows at once.
+- **Day placeholder:** the faded outline of a day, for guests and first use, with one line saying what goes there.
 - **Menu:** actions for one thing. Opens from the button that owns it.
 - **Sheet:** short input on a phone. Slides from the bottom and drags down to close.
 - **Row:** lead, name, detail, in that order. At least 64 px. An arrow means it opens something.
