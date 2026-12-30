@@ -151,6 +151,41 @@ if (isSiteLive()) ['/js/exam-rooms.js', '/js/app.js', '/js/mobile.js', '/js/anno
   link.rel = 'preload'; link.as = 'script'; link.href = versioned(path);
   document.head.appendChild(link);
 });
+/* ── Developer preview of the new design ──────────────────────────────────
+   Only for the accounts in lib/auth/dev.mjs. The stored flag just asks; the
+   code comes from /api/auth/me?devui=, which serves it only to a verified
+   developer session. Anyone else (or any failure) stays on the current UI. */
+const DEV_UI_KEY = 'vtable_dev_ui';
+function devUiWanted() {
+  try { return localStorage.getItem(DEV_UI_KEY) === 'v2'; } catch (e) { return false; }
+}
+// Started now so the check runs alongside the rest of startup.
+const devUiStyle = devUiWanted()
+  ? fetch(`/api/auth/me?devui=css&v=${ASSET_VERSION}`, { credentials: 'same-origin', cache: 'no-store' })
+      .then(async res => {
+        // 404: signed in, but not a developer. Forget the choice on this device.
+        if (res.status === 404) { try { localStorage.removeItem(DEV_UI_KEY); } catch (e) {} }
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.text();
+      })
+  : null;
+if (devUiStyle) devUiStyle.catch(() => {});
+async function loadDevUi() {
+  const root = document.documentElement;
+  if (!devUiStyle) { root.classList.remove('v2-boot'); return; }
+  try {
+    const css = await devUiStyle;
+    const style = document.createElement('style');
+    style.id = 'v2-style';
+    style.textContent = css;
+    document.head.appendChild(style);
+    await loadScript(`/api/auth/me?devui=js&v=${ASSET_VERSION}`);
+  } catch (err) {
+    console.warn('New design unavailable, keeping the current one:', err && err.message);
+    document.getElementById('v2-style')?.remove();
+    root.classList.remove('v2-boot');
+  }
+}
 async function loadCompatibilityRuntime() {
   await loadScript(versioned('/js/exam-rooms.js'));
   return loadScript(versioned('/js/app.js'));
@@ -282,9 +317,11 @@ async function startApplication() {
   await initializeCompilerRun();
   await loadMobileRuntime();
   await loadScript(versioned('/js/announcement.js'));
+  await loadDevUi();
 }
 startApplication().catch(error => {
   console.error('Application startup failed:', error);
+  document.documentElement.classList.remove('v2-boot');
   showGlobalError(error, 'Startup failed');
   document.documentElement.dataset.applicationStartupError = error.message;
 });

@@ -7,3 +7,7 @@ api/__pycache__
 # Societies events API (Rust) deploys separately, not on Vercel.
 events-backend
 AWS
+
+# Design reference for the phone redesign. Its prototype previews the new
+# interface, which only developer accounts may see (lib/auth/dev.mjs).
+docs/design

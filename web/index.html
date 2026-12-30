@@ -34,15 +34,15 @@
        file under /css or /js. Browsers (especially installed PWAs, which
        revalidate far less eagerly than a normal tab) otherwise keep serving
        an old cached bundle indefinitely, silently masking bug fixes. -->
-  <link rel="stylesheet" href="/css/main.css?v=95">
+  <link rel="stylesheet" href="/css/main.css?v=96">
   <!-- The app UI. mobile.css is the base (phone) layout at every width;
        desktop.css re-lays it out for wide windows. -->
-  <link rel="stylesheet" href="/css/mobile.css?v=95">
-  <link rel="stylesheet" href="/css/desktop.css?v=95">
-  <link rel="stylesheet" href="/css/announcement.css?v=95">
+  <link rel="stylesheet" href="/css/mobile.css?v=96">
+  <link rel="stylesheet" href="/css/desktop.css?v=96">
+  <link rel="stylesheet" href="/css/announcement.css?v=96">
   <!-- Launch switch. Plain script so it runs before the deferred /js/main.js
        module and can gate the whole app. See js/status.js. -->
-  <script src="/js/status.js?v=95"></script>
+  <script src="/js/status.js?v=96"></script>
   <script>
     (function () {
       try {
@@ -69,12 +69,20 @@
         if (mobileTheme === 'dark') {
           document.querySelector('meta[name="theme-color"]').content = '#141414';
         }
+        // Developer preview of the new design: keep the current screens hidden
+        // while it loads. main.js removes this if the account isn't allowed.
+        if (localStorage.getItem('vtable_dev_ui') === 'v2') document.documentElement.classList.add('v2-boot');
         var stored = localStorage.getItem('theme');
         var theme = stored || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
         document.documentElement.setAttribute('data-theme', theme);
       } catch (e) {}
     })();
   </script>
+  <style>
+    html.v2-boot #mobile-container, html.v2-boot #app > .shell { visibility: hidden; }
+    html.v2-boot body { background: #ffffff; }
+    html.v2-boot[data-mobile-theme="dark"] body { background: #111113; }
+  </style>
   <!-- Vercel Web Analytics: cookieless visitor counts, enabled in the Vercel dashboard -->
   <script>
     window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
@@ -90,6 +98,6 @@
     <div id="mobile-container"></div>
     <div id="mascot" class="mascot" aria-hidden="true"><span class="mascot-emoji">🐰</span></div>
   </div>
-  <script type="module" src="/js/main.js?v=95"></script>
+  <script type="module" src="/js/main.js?v=96"></script>
 </body>
 </html>

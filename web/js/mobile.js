@@ -3157,6 +3157,7 @@
       </label>
         </div>
       </section>
+      ${devOptionsHTML()}
       <button class="m-btn-ghost" id="m-signout" type="button" style="margin-top:18px">Sign out</button>`;
 
     // app.js writes every push status line through this hook; point it at the
@@ -3228,6 +3229,8 @@
     refreshPushState();
 
     $('m-add-friend').addEventListener('click',()=>openFriends('add'));
+    const devSwitch=$('m-dev-v2');
+    if(devSwitch) devSwitch.addEventListener('change',()=>setDevUi(devSwitch.checked));
     $('m-dark-mode').addEventListener('change',e=>setMobileTheme(e.target.checked));
     const sectionSelect=$('m-profile-section');
     if(sectionSelect) sectionSelect.addEventListener('change',e=>changeProfileSection(e.target.value));
@@ -3245,6 +3248,62 @@
       else { route='signin'; render(); }
     });
   }
+
+  /* ══ DEVELOPER OPTIONS ═════════════════════════════════════════════
+     Shown only when the server says this session is a developer account
+     (lib/auth/dev.mjs). The switch only records the choice and reloads; the
+     new interface itself is downloaded from /api/auth/me?devui=, which checks
+     the session again, so flipping the stored flag by hand does nothing for
+     anyone else. */
+  const DEV_UI_KEY='vtable_dev_ui';
+  function isDevAccount(){
+    return typeof PROFILE_AUTH_ACCOUNT!=='undefined'&&!!PROFILE_AUTH_ACCOUNT&&PROFILE_AUTH_ACCOUNT.dev===true;
+  }
+  function devUiOn(){ try{ return localStorage.getItem(DEV_UI_KEY)==='v2'; }catch(e){ return false; } }
+  function setDevUi(on){
+    try{ if(on) localStorage.setItem(DEV_UI_KEY,'v2'); else localStorage.removeItem(DEV_UI_KEY); }catch(e){}
+    location.reload();
+  }
+  function devOptionsHTML(){
+    if(!isDevAccount()) return '';
+    return `<section class="m-customization" aria-labelledby="m-dev-title">
+        <h2 class="m-section-label" id="m-dev-title">Developer options</h2>
+        <div class="m-customization-fields">
+          <label class="m-toggle-row" for="m-dev-v2">
+            <span class="m-toggle-text"><span class="m-toggle-label">New design (preview)</span>
+              <span class="m-toggle-help">Only developer accounts can see this. Everyone else keeps the current design.</span></span>
+            <input class="m-toggle" id="m-dev-v2" type="checkbox" role="switch" ${devUiOn()?'checked':''}>
+          </label>
+        </div>
+      </section>`;
+  }
+
+  /* ══ BRIDGE FOR THE NEW DESIGN ═════════════════════════════════════
+     The developer preview (served from /api/auth/me?devui=js) draws its own
+     screens but reuses this file's data helpers, so both designs always show
+     the same classes, rooms, papers and friends. Nothing here changes how
+     this interface behaves. */
+  window.VTableLegacy={
+    profile, profileKeys, myClassesFor, classesFor, todayName, slotBounds, toAmPm,
+    nowSeconds, weekdayIn, sortByTime, cleanName, noteOf, initials, avatarText,
+    ensureMyExams, myUpcomingPapers, paperWindow, campusDateKey,
+    roomSlots, roomsOfBlock, roomSummary, facultyList, deptShort,
+    busPick, saveBusPick, ensureBus, busSelection, busState:()=>bus.state, busData:()=>bus.data,
+    readFriends, writeFriends, loadFriendServer, friendServer:()=>friendServer, friendState,
+    friendAction, friendScope, friendClassesFor, friendSource, loadFriendSchool, isOwnFriendId,
+    friendsSignedIn, setMobileTheme, isDevAccount, devUiOn, setDevUi,
+    openArcade, openCoursesSheet, openFriends,
+    go:(next)=>go(next),
+    route:()=>route,
+    signOut(){
+      if(typeof signOutProfile==='function') signOutProfile();
+      if(typeof clearProfileCookie==='function') clearProfileCookie();
+      setSkipped(false);
+      fac.selected=null;
+      resetSigninCode();
+      route='signin'; render();
+    }
+  };
 
   /* ══ WIRING ════════════════════════════════════════════════════════ */
   function wire(){

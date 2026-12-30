@@ -12,7 +12,10 @@
 // a stale copy gets a 409 with the stored one rather than overwriting a newer
 // edit made on another device.
 
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
 import { readSession } from '../../lib/auth/session.mjs';
+import { isDevNuid } from '../../lib/auth/dev.mjs';
 import { rejectCrossOrigin } from '../../lib/auth/guard.mjs';
 import { sanitizeProfile, sanitizeFriends } from '../../lib/auth/profile.mjs';
 import {
@@ -70,6 +73,33 @@ async function handlePut(req, res, account) {
   return res.status(200).json({ ok: true, revision });
 }
 
+// GET /api/auth/me?devui=js|css
+// The redesigned phone interface, served only to a verified session on one of
+// the developer accounts in lib/auth/dev.mjs. It lives under api/_devui/ (not
+// a function, and not a static file) so nobody else can download it. 401 means
+// "not signed in", 404 means "signed in, but not a developer".
+const DEVUI_FILES = {
+  js: ['v2.js', 'text/javascript; charset=utf-8'],
+  css: ['v2.css', 'text/css; charset=utf-8'],
+};
+
+async function serveDevUi(req, res, kind) {
+  const file = DEVUI_FILES[kind];
+  if (!file) return res.status(404).send('Not found');
+  const session = await readSession(req);
+  if (!session) return res.status(401).send('Not signed in');
+  if (!isDevNuid(session.account.nuid)) return res.status(404).send('Not found');
+  const body = await readFile(path.join(process.cwd(), 'api', '_devui', file[0]), 'utf8');
+  res.setHeader('Content-Type', file[1]);
+  res.setHeader('Cache-Control', 'private, no-store');
+  return res.status(200).send(body);
+}
+
+function queryValue(req, key) {
+  if (req.query && req.query[key] !== undefined) return String(req.query[key]);
+  try { return new URL(req.url || '', 'http://local').searchParams.get(key); } catch { return null; }
+}
+
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   if (req.method === 'OPTIONS') return res.status(204).end();
@@ -78,6 +108,16 @@ export default async function handler(req, res) {
     return res.status(405).json({ ok: false, error: 'method_not_allowed' });
   }
   if (req.method === 'PUT' && rejectCrossOrigin(req, res)) return;
+
+  const devui = req.method === 'GET' ? queryValue(req, 'devui') : null;
+  if (devui) {
+    try {
+      return await serveDevUi(req, res, devui);
+    } catch (err) {
+      console.error('devui error:', err);
+      return res.status(503).send('Unavailable');
+    }
+  }
 
   try {
     const session = await readSession(req);
@@ -101,6 +141,7 @@ export default async function handler(req, res) {
         email: account.email,
         batch: String(account.nuid).slice(0, 2),
         verified_at: account.verified_at,
+        dev: isDevNuid(account.nuid),
         student: student ? {
           name: student.name,
           nuid: student.nuid,

@@ -1,0 +1,78 @@
+/* VTable design tokens. The rules for using them: docs/design/DESIGN.md
+   Prefixed --vt- so they can sit beside the old variables during the move.
+   Dark mode follows html[data-mobile-theme], which the app already sets. */
+
+/* If you replace these fonts, keep them self-hosted: the CSP blocks Google Fonts. */
+@font-face{font-family:'Figtree';src:url('/assets/fonts/figtree.woff2') format('woff2');font-weight:300 900;font-display:swap}
+@font-face{font-family:'DM Mono';src:url('/assets/fonts/dm-mono-400.woff2') format('woff2');font-weight:400;font-display:swap}
+@font-face{font-family:'DM Mono';src:url('/assets/fonts/dm-mono-500.woff2') format('woff2');font-weight:500;font-display:swap}
+
+:root{
+  /* colour */
+  --vt-bg:#ffffff;
+  --vt-sunk:#f4f4f6;
+  --vt-deep:#e6e6ec;
+  --vt-pop:#ffffff;
+  --vt-pressed:#f4f4f6;
+  --vt-ink:#17171c;
+  --vt-quiet:#5f5f6b;
+  --vt-line:rgba(23,23,28,.11);
+  --vt-main:#6057e8;
+  --vt-on-main:#ffffff;
+  --vt-link:#4f46d0;
+  --vt-accent:#ca7834;
+  --vt-btn:#17171c;
+  --vt-btn-text:#ffffff;
+  --vt-switch-off:#e6e6ec;
+  --vt-scrim:rgba(10,10,12,.4);
+  --vt-shadow:0 12px 40px rgba(23,23,28,.18),0 0 0 1px rgba(23,23,28,.07);
+
+  /* credits screen only */
+  --vt-led:#0a94ff;
+  --vt-led-glow:#22b4ff;
+
+  /* type */
+  --vt-sans:'Figtree',system-ui,sans-serif;
+  --vt-mono:'DM Mono',ui-monospace,monospace;
+  --vt-text-title:600 28px/34px var(--vt-sans);
+  --vt-text-answer:400 28px/40px var(--vt-mono);
+  --vt-text-name:600 20px/28px var(--vt-sans);
+  --vt-text-body:400 16px/24px var(--vt-sans);
+  --vt-text-small:400 14px/20px var(--vt-sans);
+  --vt-text-tab:600 12px/16px var(--vt-sans);
+
+  /* space and shape */
+  --vt-1:4px; --vt-2:8px; --vt-3:12px; --vt-4:16px; --vt-5:20px; --vt-6:28px;
+  --vt-r-item:12px;
+  --vt-r-field:16px;
+  --vt-r-card:20px;
+  --vt-r-full:99px;
+  --vt-touch:44px;
+  --vt-control:52px;
+
+  /* motion */
+  --vt-ease:cubic-bezier(.22,1,.36,1);
+  --vt-quick:120ms;
+  --vt-normal:220ms;
+  --vt-full:300ms;
+  --vt-rare:600ms; /* launch and theme change only */
+}
+
+html[data-mobile-theme="dark"]{
+  --vt-bg:#111113;
+  --vt-sunk:#1b1b1f;
+  --vt-deep:#2b2b32;
+  --vt-pop:#26262c;
+  --vt-pressed:#32323a;
+  --vt-ink:#f1f1f4;
+  --vt-quiet:#a2a2ad;
+  --vt-line:rgba(255,255,255,.12);
+  --vt-link:#aaa6ff;
+  --vt-accent:#db8845;
+  --vt-btn:#056c6b;
+  --vt-btn-text:#f1f1f4;
+  --vt-switch-off:#4a4a54;
+  --vt-shadow:0 0 0 1px rgba(255,255,255,.06);
+  --vt-led:#a6ecff;
+  --vt-led-glow:#1fa8ff;
+}

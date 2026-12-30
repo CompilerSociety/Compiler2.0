@@ -71,5 +71,8 @@
     document.body.style.overflow = 'hidden';
     dialog.showModal();
   }
-  if (MAINTENANCE) show();
+  // The developer preview of the new design has no pop-ups; it shows this as
+  // one line on Today instead (see api/_devui/v2.js).
+  window.VTABLE_NOTICE = MAINTENANCE ? 'Some features might not be available right now.' : '';
+  if (MAINTENANCE && !document.documentElement.classList.contains('v2-boot')) show();
 })();
