@@ -120,3 +120,6 @@ Test account 69I-0420 now runs on dummy data with an exam-mode switch. /api/auth
 
 ## 2026-12-30T14:30:00+05:00
 validateNuid (app.js) let the test account 69I-0420 through; every other ID keeps the 22-26 batch-year rule and its message. Assets v=99.
+
+## 2026-12-30T15:00:00+05:00
+Test account 69I-0420 added to the developer list (lib/auth/dev.mjs), so it can switch to the new UI. Anyone with its PIN can now see the preview.
