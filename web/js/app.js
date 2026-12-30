@@ -989,6 +989,8 @@ function formatNuid(raw){
 function validateNuid(raw){
   const cleaned=String(raw||'').trim().toUpperCase().replace(/[\s-]+/g,'');
   if(!cleaned) return 'Please enter your NU ID first.';
+  // The test account (lib/auth/demo.mjs) sits outside the real batch years.
+  if(cleaned==='69I0420') return null;
   const year=cleaned.slice(0,2);
   if(!/^\d{2}$/.test(year) || Number(year)<22 || Number(year)>26){
     return 'Invalid NU ID: it must start with a batch year from 22 to 26 (e.g. 25I-0632).';

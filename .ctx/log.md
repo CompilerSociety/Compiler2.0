@@ -117,3 +117,6 @@ Test account 69I-0420 signs in with a fixed PIN instead of an emailed code (lib/
 
 ## 2026-12-30T14:00:00+05:00
 Test account 69I-0420 now runs on dummy data with an exam-mode switch. /api/auth/me sends `demo: true` for it; app.js then serves DEMO_WEEK (a Mon-Fri week with a cancelled and a rescheduled class) from myCoursesRowsForDay/getMyCourses, and demoPapers() (one paper on now, then +1, +2, +4 days) from examsForDeptBatch and mobile myUpcomingPapers when exam mode is on. Settings > Test account > Exam mode (and the new UI's account menu) flips localStorage vtable_demo_mode and fires vtable:data so both UIs redraw at once. In exam mode Free rooms shows a message instead of a list. Real accounts are untouched (switch hidden, real data). Lookup, friends and show-ups still use real data. Assets v=98. Checked in the browser with a mocked demo session: normal week, exam papers, rooms message, switch back, and no switch on a real account.
+
+## 2026-12-30T14:30:00+05:00
+validateNuid (app.js) let the test account 69I-0420 through; every other ID keeps the 22-26 batch-year rule and its message. Assets v=99.
