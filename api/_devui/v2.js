@@ -336,8 +336,8 @@
       return how?['Save',()=>{ S.reBus=false; renderScreen('none'); }]:null;
     }
     if(t==='courses') return ['Add a course',()=>push('addcourse')];
-    if(t==='confirm') return ['That’s me',()=>{ if(store.get(SETUP_KEY,false)) finishSetup(); else go('setup',{},'push'); }];
-    if(t==='setup') return travel()?['Show me my day',finishSetup]:null;
+    if(t==='confirm') return ['That’s me',()=>{ if(store.get(SETUP_KEY,false)) finishSetup(); else go('setup',{setupStep:0},'push'); }];
+    if(t==='setup') return S.setupStep===1?['Show me my day',finishSetup]:travel()?['Next',()=>{ S.setupStep=1; renderScreen('push'); }]:null;
     if(t==='register'){ const r=pickerRun('reg',regDefs()); return r.done&&reg.name.trim()?['Save',saveRegistration]:null; }
     if(t==='manual'){ const r=pickerRun('manual',manualDefs()); return r.done?['Save',saveManual]:null; }
     if(t==='friendnew'){ const r=pickerRun('fnew',friendNewDefs()); return r.done&&(S.fname||'').trim()?['Add friend',saveFriendNew]:null; }
@@ -911,7 +911,11 @@
   SCREENS.credits=function(anim){
     const run=(n,w,o,cls='run')=>`<path class="${cls}" d="${OUTER}" pathLength="100" style="--n:${n};stroke-width:${w};opacity:${o}"/>`;
     let trail=''; for(let i=0;i<24;i++){ const n=(30-i*1.25).toFixed(2); trail+=run(n,.8,(.03+i*.0083).toFixed(3)); }
-    const led=`<svg class="led" viewBox="0 0 100 100" aria-hidden="true"><g class="under">${[26,21.67,17.33,13,8.67,4.33].map(n=>run(n,5,.2)).join('')}</g><path class="base" d="${OUTER}"/><g class="glow">${run(24,1.8,.2)}${run(17,2,.25)}${run(10,2.2,.35)}${run(5,2.4,.5)}</g>${trail}${run(.1,.8,1,'run tip')}</svg>`;
+    // The glow is built from wider, fainter strokes instead of blur filters:
+    // phones clip and pixelate SVG blur, which gave the light hard edges.
+    const soft=(n,w,o,spread)=>spread.map(([dw,k])=>run(n,(w+dw).toFixed(2),(o*k).toFixed(3))).join('');
+    const UNDER=[[-2,.5],[0,.32],[2,.2],[4.5,.11],[7,.05]], GLOW=[[0,.7],[.8,.35],[1.8,.16]];
+    const led=`<svg class="led" viewBox="0 0 100 100" aria-hidden="true"><g class="under">${[26,21.67,17.33,13,8.67,4.33].map(n=>soft(n,3,.2,UNDER)).join('')}</g><path class="base" d="${OUTER}"/><g class="glow">${soft(24,1.8,.2,GLOW)}${soft(17,2,.25,GLOW)}${soft(10,2.2,.35,GLOW)}${soft(5,2.4,.5,GLOW)}</g>${trail}${run(.1,.8,1,'run tip')}</svg>`;
     return scr(anim,`<div class="credw">${backBtn(S.creditsFrom==='explore'?'Explore':'Today')}<div class="credm"><h1 style="position:relative;z-index:1;font-weight:700;margin-bottom:40px">Made with love by</h1>
       <div class="credn">${led}${CREW.map(n=>`<p>${esc(n)}</p>`).join('')}</div></div>
       <a class="insta" href="https://www.instagram.com/compilersociety/" target="_blank" rel="noopener">Find us on Instagram</a></div>`,'cred');
@@ -1305,7 +1309,7 @@
     try{ seedProfileSchedulePrefs(p,true); }catch(e){}
     L.setSkipped(false);
     if(test) store.set(NEW_STUDENT_KEY,false);
-    go('setup',{},'push');
+    go('setup',{setupStep:0},'push');
   }
 
   /* FSE: section only, kept on this phone ---------------------------------- */
@@ -1321,19 +1325,28 @@
     const v=run.values;
     setProfileCookie({name:'',nuid:'',department:v.program,batch:v.batch,section:v.section,school:'engineering',manual:true});
     L.setSkipped(false); S.guest=false;
-    go('setup',{},'push');
+    go('setup',{setupStep:0},'push');
   }
 
   /* First launch: how you get home (interests wait for events). ------------- */
   const SETUP_KEY='vtable_setup_done';
+  // Step 2: what you're into. Kept on this phone; events use it once they open.
+  const INTEREST_KEY='vtable_interests';
+  const LIKES=['Coding and tech','Sports','Music and arts','Jobs and careers'];
+  function setupHead(n){ return `<div style="display:grid;grid-template-columns:1fr auto 1fr;align-items:center;height:44px;margin-bottom:36px"><span></span><span class="s mu">${n} of 2</span><button class="tbtn press" style="justify-self:end;width:auto;padding:0 4px" data-a="setupskip">Skip</button></div>`; }
   SCREENS.setup=function(anim){
     const how=travel();
     const p=L.profile()||{};
-    return scr(anim,`<div style="display:grid;grid-template-columns:1fr auto 1fr;align-items:center;height:44px;margin-bottom:36px"><span></span><span class="s mu">1 of 1</span><button class="tbtn press" style="justify-self:end;width:auto;padding:0 4px" data-a="setupskip">Skip</button></div>
+    if(S.setupStep===1){
+      const likes=store.get(INTEREST_KEY,[]);
+      return scr(anim,setupHead(2)+`<div style="text-align:center;margin-bottom:28px"><h1>What are you into?</h1><p class="mu" style="margin-top:6px">When society events open, we’ll add matching ones to your day. You can remove any of them.</p></div>
+        ${LIKES.map(n=>{ const on=likes.includes(n); return `<div class="optb"><button class="opt press" data-a="like" data-v="${esc(n)}" aria-pressed="${on}"><span class="n" style="font-weight:500;flex:1">${esc(n)}</span><span class="tick" data-on="${on}">${ico(TICK,14,' stroke-width="3"')}</span></button></div>`; }).join('')}`);
+    }
+    return scr(anim,`<div style="display:grid;grid-template-columns:1fr auto 1fr;align-items:center;height:44px;margin-bottom:36px"><span></span><span class="s mu">1 of 2</span><button class="tbtn press" style="justify-self:end;width:auto;padding:0 4px" data-a="setupskip">Skip</button></div>
       <div style="text-align:center;margin-bottom:28px"><h1>How do you get home?</h1><p class="mu" style="margin-top:6px">Your timetable is ready${p.name?', '+esc(firstName(p.name)):''}. We’ll plan the end of your day around this.</p></div>
       ${WAYS.map(([id,n])=>{ const on=how===id; return `<div class="optb"><button class="opt press" data-a="way" data-v="${id}" aria-pressed="${on}"><span class="n" style="font-weight:500;flex:1">${esc(n)}</span><span class="tick" data-on="${on}">${ico(TICK,14,' stroke-width="3"')}</span></button>${id==='bus'?`<div class="fold" data-open="${on}"><div>${on?busPicker():''}</div></div>`:''}</div>`; }).join('')}`);
   };
-  function finishSetup(){ store.set(SETUP_KEY,true); S.day=null; S.at=null; S.moved=false; S.pushed=0; go('today',{},'tab'); }
+  function finishSetup(){ S.setupStep=0; store.set(SETUP_KEY,true); S.day=null; S.at=null; S.moved=false; S.pushed=0; go('today',{},'tab'); }
 
   /* Guests: Today and Friends say what they're for. ------------------------ */
   function guestHTML(anim,tab){
@@ -1633,7 +1646,8 @@
     gohome(){ push('bus'); },
     play(v){ const g=(L.games()||[]).find(x=>x.id===v); if(!g) return; if(g.soon){ push('partner',{soonGame:g.name}); return; } markTried('arcade'); openLegacy('game',false,v); },
     extab(v){ S.exTab=+v; rerender(); },
-    setupskip(){ finishSetup(); },
+    setupskip(){ if(S.setupStep===1) finishSetup(); else { S.setupStep=1; renderScreen('push'); } },
+    like(v){ const l=store.get(INTEREST_KEY,[]); store.set(INTEREST_KEY,l.includes(v)?l.filter(x=>x!==v):[...l,v]); rerender(); },
     legacy(v){ openLegacy(v); },
     open(v){ openPlace(v); },
     tipgo(){ const t=tips()[0]; if(t) t[4](); },

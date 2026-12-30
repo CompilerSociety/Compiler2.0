@@ -1,4 +1,4 @@
-@import url('/css/tokens.css?v=103');
+@import url('/css/tokens.css?v=104');
 /* VTable redesign, developer preview. Served only to developer accounts by
    /api/auth/me?devui=css. Rules: docs/design/DESIGN.md. Values come from
    web/css/tokens.css; geometry and motion follow the prototype in
@@ -229,8 +229,7 @@ html[data-mobile-theme="dark"] #v2 [data-f="off"] .av:not([data-i="0"]) b{filter
 #v2 .credn p{position:relative;font:var(--vt-text-name);font-weight:500}
 #v2 .led{position:absolute;left:50%;top:50%;width:390px;height:390px;margin:-195px 0 0 -195px;overflow:visible;pointer-events:none;fill:none;stroke:var(--vt-led)}
 #v2 .led .base{stroke:var(--vt-ink);stroke-width:.35;opacity:.16}
-#v2 .led .glow{stroke:var(--vt-led-glow);filter:blur(1.2px)}
-#v2 .led .under{stroke:var(--vt-led-glow);filter:blur(3px)}
+#v2 .led .glow,#v2 .led .under{stroke:var(--vt-led-glow);stroke-linecap:round;stroke-linejoin:round}
 #v2 .led .run{stroke-dasharray:var(--n) calc(100 - var(--n));animation:v2led 11s linear infinite}
 #v2 .led .tip{stroke-linecap:round}
 @keyframes v2led{from{stroke-dashoffset:calc(var(--n) * 1px)}to{stroke-dashoffset:calc(var(--n) * 1px - 100px)}}
