@@ -72,6 +72,7 @@ This is the heart of the redesign, and the hardest part. The logic is in the pro
 - **Four items show at once.** From now on, then one row of what came before. The rest fade past the edge, with "2 more today" underneath.
 - **Sizes at 390 x 844:** the open card is 236 to 288 px tall, rows are 60 px, spaced 60 to 88 px apart. Work these out from the space available, not from fixed screen heights.
 - **Moving:** swipe up for later, tap a row, arrow keys, or scroll. The card and rows blend with the finger, then settle in 300 ms. Past the ends it rubber-bands.
+- **The open card counts to the next thing that changes for you.** In class: "Now 26:50 left". In a gap: "Next class in 26:50". An exam today: "Starts in 1:12:00", then "left". An exam on another day: "Tomorrow" or "In 4 days".
 - **Only the class happening now is indigo.** Other open items are grey.
 - **Real screens:** support short phones (about 640 px of height), larger text settings and safe areas. If the four items don't fit, show fewer.
 - Vertical swipes must not trigger the browser's pull-to-refresh.

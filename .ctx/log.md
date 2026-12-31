@@ -138,3 +138,6 @@ New UI: tabs now move side by side (api/_devui/v2.js, "Moving between tabs"). Th
 
 ## 2026-12-31T03:00:00+05:00
 Credits light: the two SVG blur filters are replaced by layered wider, fainter strokes (phones clip and pixelate SVG blur, which gave the light hard edges); matches the prototype at the same point in the loop. First-run setup has step 2 of 2 again, "What are you into?" (Coding and tech, Sports, Music and arts, Jobs and careers), saved to vtable_interests on the device; the copy says matching events are added once events open (the handoff skips this step while events are off). smooth-tabs.patch reviewed and applied as its own commit. scripts/devui/build_teachers.py and api/_devui/teachers.json are kept but not wired in or committed. Assets v=104.
+
+## 2026-12-31T14:50:00+05:00
+New UI countdowns (api/_devui/v2.js, tickLeft): each day item now carries `cd`, the moment it counts to. Current gap: "Next class in 1:19:56" with "Free until 2:30" instead of the gap's full length. Exam today: "Starts in", then "left" once it begins; other days say "Tomorrow" or "In 4 days", with the date on the last line. Once a seat is out, the last line also gives the start time, which the seat had replaced. The card moves on by itself at zero. Checked at set clock times with stubbed timetable, exams and seats. Assets v=105.

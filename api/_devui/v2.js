@@ -157,9 +157,14 @@
       const live=p.start<=now&&now<p.end;
       const sm=new Date(p.start).getUTCHours()*60+new Date(p.start).getUTCMinutes()+300;
       const seat=seatFor(p);
-      return {kind:'paper',m:i,t:p.date===td?clk(sm):shortDate(p.date),row:paperName(p),n:paperName(p),k:seat?seat.seat:(p.startLabel||p.label||''),seat:!!seat,
-        top:live?'Now':p.date===td?'Today':longDate(p.date),now:live,endAt:p.end,rk:seat?seat.seat:'',
-        sub:seat?`Room ${seat.class||''}, until ${p.endLabel||''}`:"Seating plan isn’t out yet"};
+      const isToday=p.date===td, days=Math.round((Date.parse(p.date+'T00:00:00Z')-Date.parse(td+'T00:00:00Z'))/86400000);
+      const date=new Date(p.date+'T00:00:00Z').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'}).replace(',','');
+      // The big line is the seat once it's out, so the start time moves to the last line.
+      const hours=(p.startLabel||p.label||'')+(p.startLabel&&p.endLabel?' – '+p.endLabel:'');
+      const last=seat?[isToday?'':date,hours,seat.class?'room '+seat.class:''].filter(Boolean).join(', '):(isToday?'':date+'. ')+'Seating plan isn’t out yet';
+      return {kind:'paper',m:i,t:isToday?clk(sm):shortDate(p.date),row:paperName(p),n:paperName(p),k:seat?seat.seat:(p.startLabel||p.label||''),seat:!!seat,
+        top:live?'Now':isToday?'Starts in':days===1?'Tomorrow':'In '+days+' days',now:live,rk:seat?seat.seat:'',
+        cd:live?{ms:p.end,after:' left'}:isToday?{ms:p.start,after:''}:null,sub:last};
     });
   }
   function dayItems(day){
@@ -180,7 +185,7 @@
       const tag=r.cancelled?'Cancelled':r.resch?'Rescheduled':'';
       out.push({kind:'class',m:r.s,t:clk(r.s),row:r.name,n:r.name,k:r.room||'Room not listed',rk:tag?'':r.room,tag,cls:'c',
         top:isNow?'Now':r.cancelled?'Cancelled':r.resch?'Rescheduled':done?'Done':'At '+clk(r.s),dot:!!tag,
-        now:isNow,done,endAt:r.e,sub:clk(r.s)+' – '+clk(r.e)});
+        now:isNow,done,cd:isNow?{at:r.e*60,after:' left'}:null,sub:clk(r.s)+' – '+clk(r.e)});
     });
     if(!rows.length) out.push({kind:'none',m:0,t:day.slice(0,3),row:'Day off',n:'No classes',k:'',rk:'',tag:'',top:'Day off',sub:`That’s your whole ${day}.`,now:false});
     const real=rows.filter(r=>!r.cancelled);
@@ -188,8 +193,9 @@
       const a=real[i], b=real[i+1];
       if(b.s-a.e<40) continue;
       const best=roomsMessage(day)?null:bestRoomFor(day,a.e,b.s);
-      out.push({kind:'gap',m:a.e+.1,t:clk(a.e),row:'Free until '+clk(b.s),n:durWords(b.s-a.e),k:best?best.room:'',rk:'',tag:'',
-        top:'Free',dot:true,cls:'',gapNow:now>=a.e&&now<b.s,done:now>=b.s,sub:best?'Free the longest, until '+clk(best.end):'See which rooms are open'});
+      const gapNow=now>=a.e&&now<b.s;
+      out.push({kind:'gap',m:a.e+.1,t:clk(a.e),row:'Free until '+clk(b.s),n:gapNow?'Free until '+clk(b.s):durWords(b.s-a.e),k:best?best.room:'',rk:'',tag:'',
+        top:gapNow?'Next class in':'Free',dot:true,cls:'',gapNow,cd:gapNow?{at:b.s*60,after:''}:null,done:now>=b.s,sub:best?'Free the longest, until '+clk(best.end):'See which rooms are open'});
     }
     const finish=real.length?Math.max(...real.map(r=>r.e)):0;
     if(finish){
@@ -491,7 +497,7 @@
     return `<button class="it" data-a="item" data-v="${i}" data-now="${!!t.now}" tabindex="-1" aria-label="${esc(t.t+', '+t.row+(t.k?', '+t.k:''))}">
       <span class="bgd"></span>
       <span class="sm1"><span class="t m s mu">${esc(t.t)}</span><span class="n">${esc(t.row)}</span>${tagged}${rk}</span>
-      <span class="big"><span class="st">${t.dot?`<i class="${t.cls||''}"></i>`:''}${esc(t.top)}${t.now?` <span class="m left" style="font-weight:400"></span>`:''}</span>
+      <span class="big"><span class="st">${t.dot?`<i class="${t.cls||''}"></i>`:''}${esc(t.top)}${t.cd?` <span class="m left" style="font-weight:400"></span>`:''}</span>
         <span><span class="big2">${esc(t.n)}</span>${t.k?`<span class="big3 m">${esc(t.k)}</span>`:''}</span>
         <span class="s mu">${esc(t.sub||'')}</span></span>
     </button>`;
@@ -567,17 +573,19 @@
       :st.hint?`${ico('M8 9l4-4 4 4M8 15l4 4 4-4',18)}Swipe for the rest of your day`
       :st.more?`<span>${st.more} more today</span>`:'';
   }
+  // The open card counts to the next thing that changes: a class or paper ending,
+  // the next class after a gap, or today's paper starting.
   function tickLeft(){
     if(!dayEl) return;
     const cur=list[curIndex()];
     dayEl.querySelectorAll('.left').forEach(x=>{ x.textContent=''; });
     list.forEach((t,i)=>{
-      if(!t.now) return;
+      if(!t.cd) return;
       const el=dayEl.querySelectorAll('.it')[i]?.querySelector('.left'); if(!el) return;
-      let secs=t.kind==='paper'?Math.round((t.endAt-Date.now())/1000):t.endAt*60-L.nowSeconds();
-      if(secs<=0){ setTimeout(buildToday,500); return; }
+      const secs=t.cd.ms?Math.round((t.cd.ms-Date.now())/1000):t.cd.at-L.nowSeconds();
+      if(secs<=0){ el.textContent='0:00'+t.cd.after; setTimeout(buildToday,500); return; }
       const h=Math.floor(secs/3600), m=Math.floor(secs%3600/60), s=secs%60;
-      el.textContent=(h?h+':'+pad(m):m)+':'+pad(s)+' left';
+      el.textContent=(h?h+':'+pad(m):m)+':'+pad(s)+t.cd.after;
     });
     return cur;
   }
@@ -1753,16 +1761,16 @@
     if(!app||S.legacy) return;
     if(S.tab==='today'&&dayEl){
       tickLeft();
-      const s=list.map(x=>(x.now?1:0)+(x.done?2:0)+(x.gapNow?4:0)).join('')+nowMin();
+      const s=list.map(x=>(x.now?1:0)+(x.done?2:0)+(x.gapNow?4:0)+x.top).join('')+nowMin();
       if(!sig) sig=s;
     }
   }
   function slowTick(){
     if(!app||S.legacy||drag||pg) return;
     if(S.tab==='today'&&dayEl){
-      const before=list.map(x=>(x.now?1:0)+(x.done?2:0)+(x.gapNow?4:0)).join('');
+      const before=list.map(x=>(x.now?1:0)+(x.done?2:0)+(x.gapNow?4:0)+x.top).join('');
       const res=dayItems(S.day||homeDay());
-      const after=(res.items||[]).map(x=>(x.now?1:0)+(x.done?2:0)+(x.gapNow?4:0)).join('');
+      const after=(res.items||[]).map(x=>(x.now?1:0)+(x.done?2:0)+(x.gapNow?4:0)+x.top).join('');
       if(before!==after){ if(!S.moved) S.at=null; buildToday(); }
     }
   }
