@@ -141,3 +141,6 @@ Credits light: the two SVG blur filters are replaced by layered wider, fainter s
 
 ## 2026-12-31T14:50:00+05:00
 New UI countdowns (api/_devui/v2.js, tickLeft): each day item now carries `cd`, the moment it counts to. Current gap: "Next class in 1:19:56" with "Free until 2:30" instead of the gap's full length. Exam today: "Starts in", then "left" once it begins; other days say "Tomorrow" or "In 4 days", with the date on the last line. Once a seat is out, the last line also gives the start time, which the seat had replaced. The card moves on by itself at zero. Checked at set clock times with stubbed timetable, exams and seats. Assets v=105.
+
+## 2026-12-31T15:20:00+05:00
+New UI: the right now card always counts down (countNow in api/_devui/v2.js). Before a class and in short breaks "Starts in"; after the last class, evenings and days off "Next class in"; bus "Leaves in", then the next bus from now, or "No more buses today." once they've gone; first exam "Starts in" even days ahead. Cancelled classes are skipped when looking for the next class. Sunday (which shows Monday) now counts too, no longer offers "Back to today", and shows exams in exam season. The day redraws itself after midnight. Today now loads bus times itself; before, they only loaded once Getting home had been opened. Checked at set clock times with stubbed data.

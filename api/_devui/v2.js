@@ -77,6 +77,7 @@
   const WAYS=[['bus','University bus'],['car','My own car or bike'],['pickup','Someone picks me up'],['hostel','I live in the hostel']];
   function travel(){ const t=store.get(K.travel,null); return WAYS.some(w=>w[0]===t)?t:(L.busPick()?'bus':null); }
   function busInfo(finish){
+    if(L.busState()==='unknown') L.ensureBus().then(()=>{ if(S.tab==='today'&&L.busState()==='ready') buildToday(); });
     const sel=L.busState()==='ready'?L.busSelection():null;
     if(!sel) return null;
     const dep=(sel.route.from_uni||[]).map(t=>{ const m=String(t).match(/^(\d{1,2}):(\d{2})$/); return m?+m[1]*60+ +m[2]:null; })
@@ -164,17 +165,51 @@
       const last=seat?[isToday?'':date,hours,seat.class?'room '+seat.class:''].filter(Boolean).join(', '):(isToday?'':date+'. ')+'Seating plan isn’t out yet';
       return {kind:'paper',m:i,t:isToday?clk(sm):shortDate(p.date),row:paperName(p),n:paperName(p),k:seat?seat.seat:(p.startLabel||p.label||''),seat:!!seat,
         top:live?'Now':isToday?'Starts in':days===1?'Tomorrow':'In '+days+' days',now:live,rk:seat?seat.seat:'',
-        cd:live?{ms:p.end,after:' left'}:isToday?{ms:p.start,after:''}:null,sub:last};
+        cd:live?{ms:p.end,after:' left'}:isToday?{ms:p.start,after:''}:null,start:p.start,sub:last};
     });
+  }
+  // Minutes from midnight on campus, `days` from today, as a moment in time.
+  function campusMs(min,days=0){ return Date.now()+((days*1440+min)*60-L.nowSeconds())*1000; }
+  const DAYNAMES=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+  function daysTo(day){ return (DAYNAMES.indexOf(day)-DAYNAMES.indexOf(today())+7)%7; }
+  // When the next class that is really on starts, today or on a later day.
+  function nextClassMs(k){
+    const now=nowMin(), di=DAYNAMES.indexOf(today());
+    for(let d=0;d<=7;d++){
+      const name=DAYNAMES[(di+d)%7];
+      if(!WEEK.includes(name)) continue;
+      const c=classRows(k,name).find(r=>!r.cancelled&&(d||r.s>now));
+      if(c) return campusMs(c.s,d);
+    }
+    return null;
+  }
+  // The right now card always counts to the next thing that matters.
+  function countNow(items,k,day){
+    const t=items[baseIndex(items)];
+    if(!t||t.cd) return items;
+    if(t.kind==='paper'){ t.top='Starts in'; t.cd={ms:t.start,after:''}; return items; }
+    if(t.kind==='bus'){ t.sub=t.top+', from the main gate.'+t.sub.replace('From the main gate.',''); t.top='Leaves in'; t.cd={ms:campusMs(t.leaves,daysTo(day)),after:''}; return items; }
+    if(t.kind==='class'&&!t.cancelled){
+      t.cd={ms:campusMs(t.startMin,daysTo(day)),after:''};
+      // "Rescheduled" keeps its place at the top, so the count goes below.
+      if(t.tag){ t.cd.low=true; t.sub+='. Starts in'; } else t.top='Starts in';
+      return items;
+    }
+    const ms=nextClassMs(k);
+    if(ms==null) return items;
+    t.cd={ms,after:''};
+    if(t.cancelled){ t.cd.low=true; t.sub='Next class in'; } else t.top='Next class in';
+    return items;
   }
   function dayItems(day){
     const k=keys();
     if(!k) return {state:'failed'};
     const isToday=day===today();
-    if(isToday){
+    // On a Sunday the home day is Monday, and exams still come first.
+    if(day===homeDay()){
       const papers=papersState(k);
       if(papers===null) return {state:'loading'};
-      if(papers.length){ loadSeats(); return {state:'ready',items:paperItems(papers),papers:true}; }
+      if(papers.length){ loadSeats(); return {state:'ready',items:countNow(paperItems(papers),k,day),papers:true}; }
     }
     if(!ttLoaded(k)) return {state:'loading'};
     const now=isToday?nowMin():-1;
@@ -185,7 +220,7 @@
       const tag=r.cancelled?'Cancelled':r.resch?'Rescheduled':'';
       out.push({kind:'class',m:r.s,t:clk(r.s),row:r.name,n:r.name,k:r.room||'Room not listed',rk:tag?'':r.room,tag,cls:'c',
         top:isNow?'Now':r.cancelled?'Cancelled':r.resch?'Rescheduled':done?'Done':'At '+clk(r.s),dot:!!tag,
-        now:isNow,done,cd:isNow?{at:r.e*60,after:' left'}:null,sub:clk(r.s)+' – '+clk(r.e)});
+        now:isNow,done,cd:isNow?{ms:campusMs(r.e),after:' left'}:null,startMin:r.s,cancelled:r.cancelled,sub:clk(r.s)+' – '+clk(r.e)});
     });
     if(!rows.length) out.push({kind:'none',m:0,t:day.slice(0,3),row:'Day off',n:'No classes',k:'',rk:'',tag:'',top:'Day off',sub:`That’s your whole ${day}.`,now:false});
     const real=rows.filter(r=>!r.cancelled);
@@ -195,18 +230,19 @@
       const best=roomsMessage(day)?null:bestRoomFor(day,a.e,b.s);
       const gapNow=now>=a.e&&now<b.s;
       out.push({kind:'gap',m:a.e+.1,t:clk(a.e),row:'Free until '+clk(b.s),n:gapNow?'Free until '+clk(b.s):durWords(b.s-a.e),k:best?best.room:'',rk:'',tag:'',
-        top:gapNow?'Next class in':'Free',dot:true,cls:'',gapNow,cd:gapNow?{at:b.s*60,after:''}:null,done:now>=b.s,sub:best?'Free the longest, until '+clk(best.end):'See which rooms are open'});
+        top:gapNow?'Next class in':'Free',dot:true,cls:'',gapNow,cd:gapNow?{ms:campusMs(b.s),after:''}:null,done:now>=b.s,sub:best?'Free the longest, until '+clk(best.end):'See which rooms are open'});
     }
     const finish=real.length?Math.max(...real.map(r=>r.e)):0;
     if(finish){
       const how=travel(), wd=day;
       let it={kind:'end',m:finish+.2,t:clk(finish),k:clk(finish),rk:'',tag:'',top:'Done for the day',done:now>=finish+60};
       if(how==='bus'){
-        const b=busInfo(finish);
+        // Once today's classes are over, look for the next bus from now.
+        const b=busInfo(now>=finish?Math.max(finish,now-4):finish);
         if(b&&b.leaves!=null){
-          it={...it,kind:'bus',t:clk(b.leaves),row:'Bus home',n:'Your bus leaves at',k:clk(b.leaves),top:b.sel.route.name,
+          it={...it,kind:'bus',t:clk(b.leaves),row:'Bus home',n:'Your bus leaves at',k:clk(b.leaves),top:b.sel.route.name,done:false,leaves:b.leaves,
             sub:b.reach!=null?`From the main gate. It reaches ${b.sel.stop.name} at ${clk(b.reach)}.`:'From the main gate.'};
-        }else it={...it,row:'Done for the day',n:'You’re free from',sub:'Bus times are coming soon.',bus:true};
+        }else it={...it,row:'Done for the day',n:'You’re free from',sub:b?'No more buses today.':'Bus times are coming soon.',bus:true};
       }else if(how==='pickup'){
         it={...it,kind:'pickup',row:'Pickup',n:'Ready to be picked up at',sub:`“${pickupText(finish)}”`};
       }else if(how==='car'){
@@ -227,7 +263,8 @@
         break;
       }
     }
-    return {state:'ready',items:out.sort((a,b)=>a.m-b.m)};
+    const items=out.sort((a,b)=>a.m-b.m);
+    return {state:'ready',items:day===homeDay()?countNow(items,k,day):items};
   }
   function pickupText(finish){ return `Done at ${clk(finish)}. Pick me up from the main gate?`; }
   function baseIndex(items){
@@ -497,9 +534,9 @@
     return `<button class="it" data-a="item" data-v="${i}" data-now="${!!t.now}" tabindex="-1" aria-label="${esc(t.t+', '+t.row+(t.k?', '+t.k:''))}">
       <span class="bgd"></span>
       <span class="sm1"><span class="t m s mu">${esc(t.t)}</span><span class="n">${esc(t.row)}</span>${tagged}${rk}</span>
-      <span class="big"><span class="st">${t.dot?`<i class="${t.cls||''}"></i>`:''}${esc(t.top)}${t.cd?` <span class="m left" style="font-weight:400"></span>`:''}</span>
+      <span class="big"><span class="st">${t.dot?`<i class="${t.cls||''}"></i>`:''}${esc(t.top)}${t.cd&&!t.cd.low?` <span class="m left" style="font-weight:400"></span>`:''}</span>
         <span><span class="big2">${esc(t.n)}</span>${t.k?`<span class="big3 m">${esc(t.k)}</span>`:''}</span>
-        <span class="s mu">${esc(t.sub||'')}</span></span>
+        <span class="s mu">${esc(t.sub||'')}${t.cd&&t.cd.low?' <span class="m left"></span>':''}</span></span>
     </button>`;
   }
   function afterToday(){
@@ -552,8 +589,7 @@
   }
   function stripState(){
     const day=S.day||homeDay();
-    const isToday=day===today();
-    if(!isToday) return {show:true,back:true};
+    if(day!==homeDay()) return {show:true,back:true};
     if(!navigator.onLine) return {show:true,warn:'You’re offline. This is from '+clk(dataAt)+'.'};
     const notice=window.VTABLE_NOTICE||'';
     if(notice&&!S.moved) return {show:true,warn:notice};
@@ -573,8 +609,6 @@
       :st.hint?`${ico('M8 9l4-4 4 4M8 15l4 4 4-4',18)}Swipe for the rest of your day`
       :st.more?`<span>${st.more} more today</span>`:'';
   }
-  // The open card counts to the next thing that changes: a class or paper ending,
-  // the next class after a gap, or today's paper starting.
   function tickLeft(){
     if(!dayEl) return;
     const cur=list[curIndex()];
@@ -582,10 +616,11 @@
     list.forEach((t,i)=>{
       if(!t.cd) return;
       const el=dayEl.querySelectorAll('.it')[i]?.querySelector('.left'); if(!el) return;
-      const secs=t.cd.ms?Math.round((t.cd.ms-Date.now())/1000):t.cd.at-L.nowSeconds();
+      const secs=Math.round((t.cd.ms-Date.now())/1000);
       if(secs<=0){ el.textContent='0:00'+t.cd.after; setTimeout(buildToday,500); return; }
-      const h=Math.floor(secs/3600), m=Math.floor(secs%3600/60), s=secs%60;
-      el.textContent=(h?h+':'+pad(m):m)+':'+pad(s)+t.cd.after;
+      const d=Math.floor(secs/86400), h=Math.floor(secs%86400/3600), m=Math.floor(secs%3600/60), s=secs%60;
+      // Seconds only matter when it's close.
+      el.textContent=(d?d+'d '+h+'h':(h?h+':'+pad(m):m)+':'+pad(s))+t.cd.after;
     });
     return cur;
   }
@@ -1765,9 +1800,11 @@
       if(!sig) sig=s;
     }
   }
+  let builtDay=today();
   function slowTick(){
     if(!app||S.legacy||drag||pg) return;
     if(S.tab==='today'&&dayEl){
+      if(builtDay!==today()){ builtDay=today(); if(!S.moved) S.at=null; buildToday(); return; }
       const before=list.map(x=>(x.now?1:0)+(x.done?2:0)+(x.gapNow?4:0)+x.top).join('');
       const res=dayItems(S.day||homeDay());
       const after=(res.items||[]).map(x=>(x.now?1:0)+(x.done?2:0)+(x.gapNow?4:0)+x.top).join('');
