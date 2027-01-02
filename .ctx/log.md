@@ -144,3 +144,6 @@ New UI countdowns (api/_devui/v2.js, tickLeft): each day item now carries `cd`, 
 
 ## 2026-12-31T15:20:00+05:00
 New UI: the right now card always counts down (countNow in api/_devui/v2.js). Before a class and in short breaks "Starts in"; after the last class, evenings and days off "Next class in"; bus "Leaves in", then the next bus from now, or "No more buses today." once they've gone; first exam "Starts in" even days ahead. Cancelled classes are skipped when looking for the next class. Sunday (which shows Monday) now counts too, no longer offers "Back to today", and shows exams in exam season. The day redraws itself after midnight. Today now loads bus times itself; before, they only loaded once Getting home had been opened. Checked at set clock times with stubbed data.
+
+## 2027-01-02T12:00:00+05:00
+New UI: a hand-drawn look around for new people (tourEngine, tourSteps, startTour in api/_devui/v2.js; "A look around" in v2.css). Seven stops over the real screens, one arrow and one sentence each; guests get four. Starts once after setup (`vtable_tour_seen`), replays from "Show me around" in the account menu, and existing users get it as an Explore suggestion. Skip, Back and Escape close it. Handwriting is Gaegu 700, self-hosted with its licence. DESIGN.md section 9 rewritten to allow exactly this. Assets v=106.

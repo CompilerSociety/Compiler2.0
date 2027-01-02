@@ -342,6 +342,7 @@
       ${sw('dark','Dark mode',dark)}
       ${test?sw('exammode','Exam mode (test)',demoExamMode())+sw('newstudent','Sign in as a new student (test)',!!store.get(NEW_STUDENT_KEY,false)):''}
       ${member?sw('classic','New design (preview)',true):''}
+      <button data-a="tour">Show me around</button>
       <div class="sep"></div>
       <button data-a="${member?'logout':'login'}">${member?'Log out':'Log in'}</button>`;
     const k=keys(), cur=S.day||homeDay();
@@ -440,6 +441,8 @@
     setHash(to,true); show(to,{},'pop');
   }
   function onHash(){
+    if(tour){ tourPopped=true; tour.end(); }
+    if(performance.now()<tourBack) return;
     const m=String(location.hash||'').match(/^#\/([a-z]+)/);
     let r=m?m[1]:'today';
     if(ALIAS[r]) r=ALIAS[r];
@@ -495,6 +498,7 @@
     paintChrome();
     const scr=stage.querySelector('.scr');
     if(scr&&S.keepScroll!=null){ scr.scrollTop=S.keepScroll; S.keepScroll=null; }
+    if(tour) requestAnimationFrame(()=>{ if(tour) tour.again(); });
   }
   function rerender(){ if(pg){ pg.dirty=true; return; } const scr=stage.querySelector('.scr'); S.keepScroll=scr?scr.scrollTop:null; renderScreen('none'); }
   const scr=(anim,body,cls='')=>`<section class="scr ${anim||'none'} ${cls}">${body}</section>`;
@@ -768,6 +772,8 @@
   function tips(){
     const skip=store.get(K.tips,[]);
     const all=[];
+    if(tour) return all;
+    if(!store.get(TOUR_KEY,false)) all.push(['tour','New around here?','A few quick stops, about half a minute.','Show me around',()=>startTour()]);
     if(!travel()) all.push(['bus','Plan your way home','Bus, car or a pickup. The end of your day fits around it.','Choose how',()=>push('bus')]);
     let fl=[]; try{ fl=L.readFriends(); }catch(e){}
     if(pins().length<5&&!tried.has('friends')) all.push(['friends','Keep five friends close','Pin them and see who’s free from the top of your day.','Choose friends',()=>go('friends')]);
@@ -1389,7 +1395,7 @@
       <div style="text-align:center;margin-bottom:28px"><h1>How do you get home?</h1><p class="mu" style="margin-top:6px">Your timetable is ready${p.name?', '+esc(firstName(p.name)):''}. We’ll plan the end of your day around this.</p></div>
       ${WAYS.map(([id,n])=>{ const on=how===id; return `<div class="optb"><button class="opt press" data-a="way" data-v="${id}" aria-pressed="${on}"><span class="n" style="font-weight:500;flex:1">${esc(n)}</span><span class="tick" data-on="${on}">${ico(TICK,14,' stroke-width="3"')}</span></button>${id==='bus'?`<div class="fold" data-open="${on}"><div>${on?busPicker():''}</div></div>`:''}</div>`; }).join('')}`);
   };
-  function finishSetup(){ S.setupStep=0; store.set(SETUP_KEY,true); S.day=null; S.at=null; S.moved=false; S.pushed=0; go('today',{},'tab'); }
+  function finishSetup(){ S.setupStep=0; store.set(SETUP_KEY,true); S.day=null; S.at=null; S.moved=false; S.pushed=0; go('today',{},'tab'); if(!store.get(TOUR_KEY,false)) setTimeout(()=>{ if(app&&S.tab==='today'&&signedIn()) startTour(); },700); }
 
   /* Guests: Today and Friends say what they're for. ------------------------ */
   function guestHTML(anim,tab){
@@ -1643,6 +1649,7 @@
       if(TABS.includes(S.tab)) slideTo(v); else { S.pushed=0; go(v,{},'pop'); }
     },
     back, dock(){ if(dockAct) dockAct(); },
+    tour(){ startTour(true); }, tournext(){ if(tour) tour.next(); }, tourskip(){ if(tour) tour.end(); },
     credits(){ S.creditsFrom=S.tab==='explore'?'explore':'today'; push('credits'); },
     dmenu(){ S.dmenu=!S.dmenu; S.menu=false; paintChrome(); },
     menu(){ S.menu=!S.menu; S.dmenu=false; paintChrome(); },
@@ -1768,6 +1775,7 @@
   function onKey(e){
     if(e.key==='Tab') app.setAttribute('data-kb','');
     if(e.key==='Escape'){
+      if(tour){ tour.end(); return; }
       if(S.sheet) closeSheet(); else if(S.menu||S.dmenu) closeMenus(); else if(S.fan){ ACT.fan(); }
       return;
     }
@@ -1873,7 +1881,7 @@
       tabScroll[S.tab]=old;
       if(stage.contains(document.activeElement)) document.activeElement.blur();
       p.cur.inert=true; pane.el.inert=false;
-      S.pushed=0; setHash(tab);
+      S.pushed=0; setHash(tab,p.quiet);
       S.undo=null; msg.dataset.open='false';
       Object.assign(S,{tab,anim:'none',q:'',fan:false,one:-1,pal:'',confirmRemove:'',teacherOpen:-1,reBus:false});
       markTried(tab);
@@ -1897,16 +1905,17 @@
     if(p.dirty){ if(S.tab==='today') buildToday(); else rerender(); }
   }
   // Tapping a tab: the same slide, without the finger.
-  function slideTo(tab){
+  function slideTo(tab,quiet){
     if(pg) pagerEnd();
     if(S.tab===tab) return;
-    if(calm()||stage.dataset.out==='true'||!stage.firstElementChild){ S.pushed=0; go(tab,{},'tab'); return; }
+    if(calm()||stage.dataset.out==='true'||!stage.firstElementChild){ S.pushed=0; if(quiet){ setHash(tab,true); show(tab,{q:''},'tab'); } else go(tab,{},'tab'); return; }
     closeMenus(false);
     pagerStart();
     pg.label=pg.had?dockText:'';
     const to=TABS.indexOf(tab);
     pg.side=to>pg.i?1:-1;
     pagerPane(pg.side,to);
+    pg.quiet=!!quiet;
     pagerSettle(true);
   }
 
@@ -1951,6 +1960,210 @@
     const yes=e.type!=='pointercancel'&&to>=0&&to<TABS.length&&(with1>.3&&far>16||far>w*.4&&with1>-.3);
     if(d.calm){ if(yes){ S.pushed=0; go(TABS[to],{},'tab'); } return; }
     if(pg) pagerSettle(yes);
+  }
+
+  /* ── A look around ─────────────────────────────────────────────────────
+     Seven short stops on the real screens: one drawn arrow, one sentence each.
+     The tab bar stays lit, so it shows where each stop lives.
+     Runs once after setup, can be skipped at any point, and lives in the
+     account menu. The handwriting, the loops and the arrows are only used here.
+     Everything is drawn from a few points with a little wobble, in three
+     versions that take turns, so the lines look alive like a flipbook. */
+  function tourEngine(o){
+    const NS='http://www.w3.org/2000/svg', FR=[0,1,2];
+    let i=-1, hole=null, raf=0, wait=0, seed=1, el=null, dead=false, placed='';
+    const rnd=()=>{ seed=(seed*16807)%2147483647; return seed/2147483647-.5; };
+    const ease=t=>1-Math.pow(1-t,4);
+    const mk=(tag,a,p)=>{ const n=document.createElementNS(NS,tag); Object.entries(a).forEach(([k,v])=>n.setAttribute(k,v)); p.appendChild(n); return n; };
+
+    // A smooth line through points, each nudged by up to amp px.
+    function line(pts,amp){
+      const q=pts.map(p=>[p[0]+rnd()*amp*2,p[1]+rnd()*amp*2]);
+      let d=`M${q[0][0].toFixed(1)} ${q[0][1].toFixed(1)}`;
+      for(let n=0;n<q.length-1;n++){
+        const a=q[n-1]||q[n], b=q[n], c=q[n+1], e=q[n+2]||c;
+        d+=`C${(b[0]+(c[0]-a[0])/6).toFixed(1)} ${(b[1]+(c[1]-a[1])/6).toFixed(1)} ${(c[0]-(e[0]-b[0])/6).toFixed(1)} ${(c[1]-(e[1]-b[1])/6).toFixed(1)} ${c[0].toFixed(1)} ${c[1].toFixed(1)}`;
+      }
+      return d;
+    }
+    // Draws one stroke in its three versions, all appearing from start to end.
+    function stroke(pts,amp,ms,delay){
+      const g=el.querySelector('.tr-ink');
+      FR.forEach(f=>{ const p=mk('path',{d:line(pts,amp),pathLength:1,class:'tr-l f'+f},g); p.style.setProperty('--d',ms+'ms'); p.style.setProperty('--w',delay+'ms'); });
+    }
+    // A loop around something, walked along its rounded edge and not quite
+    // closing where it began.
+    function loop(r){
+      const pad=7, x=r.x-pad, y=r.y-pad, w=r.w+pad*2, h=r.h+pad*2, k=Math.min(r.round+pad,w/2,h/2), arc=k*Math.PI/2;
+      const at=d=>{
+        const parts=[[w-2*k,t=>[x+k+t,y]],[arc,t=>[x+w-k+k*Math.sin(t/k),y+k-k*Math.cos(t/k)]],[h-2*k,t=>[x+w,y+k+t]],[arc,t=>[x+w-k+k*Math.cos(t/k),y+h-k+k*Math.sin(t/k)]],
+          [w-2*k,t=>[x+w-k-t,y+h]],[arc,t=>[x+k-k*Math.sin(t/k),y+h-k+k*Math.cos(t/k)]],[h-2*k,t=>[x,y+h-k-t]],[arc,t=>[x+k-k*Math.cos(t/k),y+k-k*Math.sin(t/k)]]];
+        for(const [len,f] of parts){ if(d<=len) return f(d); d-=len; }
+        return [x+k,y];
+      };
+      const all=2*(w+h-4*k)+4*arc, n=clamp(Math.round(all/26),12,44), pts=[];
+      for(let q=0;q<=n;q++){ const t=q/n, p=at((all*(.04+t*1.05))%all), out=t<.1?3-t*30:t>.92?-(t-.92)*40:0; pts.push([p[0],p[1]-out]); }
+      stroke(pts,1,420,140);
+    }
+    // A curved arrow, with a curl in the middle when there is room for one.
+    function arrow(a,b,bend,curl){
+      const dx=b[0]-a[0], dy=b[1]-a[1], L=Math.hypot(dx,dy)||1, nx=-dy/L, ny=dx/L;
+      const wide=Math.abs(dx)>50, c=wide?[b[0]-dx*.06,b[1]-dy*.05+(a[1]-b[1])*.5]:[(a[0]+b[0])/2+nx*bend,(a[1]+b[1])/2+ny*bend], pts=[], N=curl?22:clamp(Math.round(L/16),3,9);
+      for(let s=0;s<=N;s++){
+        const t=s/N, u=1-t; let x=u*u*a[0]+2*u*t*c[0]+t*t*b[0], y=u*u*a[1]+2*u*t*c[1]+t*t*b[1];
+        if(curl){ const z=clamp((t-.28)/.4,0,1), an=Math.PI*2*(z*z*(3-2*z)); x+=curl*((1-Math.cos(an))*nx+Math.sin(an)*dx/L); y+=curl*((1-Math.cos(an))*ny+Math.sin(an)*dy/L); }
+        pts.push([x,y]);
+      }
+      stroke(pts,curl?.6:.9,420,260);
+      const p=[c[0]*.3+b[0]*.7,c[1]*.3+b[1]*.7], an=Math.atan2(b[1]-p[1],b[0]-p[0]);
+      const tip=s=>[b[0]-15*Math.cos(an+s),b[1]-15*Math.sin(an+s)];
+      stroke([tip(.55),[b[0]-5*Math.cos(an+.35),b[1]-5*Math.sin(an+.35)],b],.5,110,660);
+      stroke([b,[b[0]-6*Math.cos(an-.4),b[1]-6*Math.sin(an-.4)],tip(-.6)],.5,110,740);
+    }
+
+    const rectOf=n=>{ const a=o.app.getBoundingClientRect(), k=o.app.offsetWidth/a.width, r=n.getBoundingClientRect(); return {x:(r.left-a.left)*k,y:(r.top-a.top)*k,w:r.width*k,h:r.height*k}; };
+    function spot(s){
+      const ns=s.find(); if(!ns||!ns.length) return null;
+      const rs=ns.map(rectOf).filter(r=>r.w&&r.h); if(!rs.length) return null;
+      const x=Math.min(...rs.map(r=>r.x)), y=Math.min(...rs.map(r=>r.y));
+      const r={x,y,w:Math.max(...rs.map(r=>r.x+r.w))-x,h:Math.max(...rs.map(r=>r.y+r.h))-y};
+      if(s.grow){ r.x-=s.grow; r.w+=s.grow*2; }
+      r.round=s.round==null?20:s.round;
+      return r;
+    }
+    function paintHole(r){
+      const W=o.app.offsetWidth, H=o.app.offsetHeight-(i<0?0:o.keep()), p=7, x=r.x-p, y=r.y-p, w=r.w+p*2, h=r.h+p*2, k=Math.min(r.round+p,w/2,h/2);
+      el.querySelector('.tr-veil').setAttribute('d',`M0 0H${W}V${H}H0Z`+(w>p*2+1?`M${x+k} ${y}H${x+w-k}A${k} ${k} 0 0 1 ${x+w} ${y+k}V${y+h-k}A${k} ${k} 0 0 1 ${x+w-k} ${y+h}H${x+k}A${k} ${k} 0 0 1 ${x} ${y+h-k}V${y+k}A${k} ${k} 0 0 1 ${x+k} ${y}Z`:''));
+    }
+    // The light slides to the next thing instead of blinking over.
+    function glide(r){
+      cancelAnimationFrame(raf);
+      const from=hole||{x:r.x+r.w/2,y:r.y+r.h/2,w:0,h:0,round:r.round}; hole=r;
+      if(o.calm()){ paintHole(r); return; }
+      const t0=performance.now(), f=()=>{ const t=clamp((performance.now()-t0)/300,0,1), e=ease(t), m=k=>from[k]+(r[k]-from[k])*e;
+        if(!el) return; paintHole({x:m('x'),y:m('y'),w:m('w'),h:m('h'),round:m('round')}); if(t<1) raf=requestAnimationFrame(f); };
+      f();
+    }
+    function draw(s,r){
+      const W=o.app.offsetWidth, note=el.querySelector('.tr-note'), ink=el.querySelector('.tr-ink');
+      const bar=rectOf(el.querySelector('.tr-bar'));
+      ink.innerHTML=''; note.textContent=s.text.replace(/’/g,"'"); note.style.maxWidth=Math.min(300,W-48)+'px';
+      el.dataset.on='false'; void note.offsetWidth;
+      const nh=note.offsetHeight, nw=note.offsetWidth, tx=r.x+r.w*(s.at==null?.5:s.at);
+      // Under the thing if the note fits there, else over it. On a very short
+      // screen only the top of the thing is lit, which leaves room for the note.
+      const need=nh+56, under=bar.y-(r.y+r.h)>=need, over=!under&&r.y>=need+8, below=!over;
+      if(!under&&!over){ r.h=Math.max(44,bar.y-need-r.y); hole=r; paintHole(r); }
+      const room=below?bar.y-(r.y+r.h)-nh-24:r.y-nh-24, gap=clamp(room*.5,40,s.gap||92);
+      const ny=below?r.y+r.h+gap:r.y-gap-nh;
+      const cx=clamp(W/2-(tx-W/2)*.25,24+nw/2,W-24-nw/2);
+      note.style.left=(cx-nw/2)+'px'; note.style.top=ny+'px';
+      seed=7919*(i+2);
+      // Start off to one side, but never so far that a short arrow lies flat.
+      const dir=tx<cx-4?-1:1, lean=Math.max(gap*.35,8), sx=clamp(tx-dir*lean,cx-nw/2+24,cx+nw/2-24);
+      const a=[sx,below?ny-8:ny+nh+8], b=[tx,below?r.y+r.h+16:r.y-16];
+      const len=Math.hypot(a[0]-b[0],a[1]-b[1]);
+      loop(r);
+      arrow(a,b,(below?1:-1)*dir*-Math.min(34,len*.28),len>74&&Math.abs(a[0]-b[0])<50?8:0);
+      el.dataset.on='true';
+    }
+    // First page: the logo, drawn rays around it, and a hello.
+    function hello(){
+      const W=o.app.offsetWidth, H=o.app.offsetHeight, note=el.querySelector('.tr-note'), cx=W/2, cy=H*.34;
+      const mark=el.querySelector('.tr-mark'); mark.style.left=(cx-44)+'px'; mark.style.top=(cy-44)+'px';
+      note.textContent='Hi! Want a quick look around?'; note.style.maxWidth='260px';
+      note.style.left=(cx-note.offsetWidth/2)+'px'; note.style.top=(cy+96)+'px';
+      paintHole({x:0,y:0,w:0,h:0,round:0});
+      seed=4421;
+      [[-2.75,64,86],[-2.3,68,98],[-1.85,64,84],[-1.3,66,92],[-.85,68,100],[-.4,64,84]].forEach(([a,r1,r2],n)=>
+        stroke([[cx+Math.cos(a)*r1,cy+Math.sin(a)*r1],[cx+Math.cos(a+.03)*(r1+r2)/2,cy+Math.sin(a+.03)*(r1+r2)/2],[cx+Math.cos(a)*r2,cy+Math.sin(a)*r2]],.7,160,260+n*60));
+      stroke([0,1,2,3,4,5,6,7,8].map(n=>[cx-36+n*9,cy+72+(n%2?-4:4)]),.6,320,300);
+      el.dataset.on='true';
+    }
+    function bar(){
+      const last=i===o.steps.length-1;
+      el.querySelector('.tr-count').textContent=i<0?'':`${i+1} of ${o.steps.length}`;
+      el.querySelector('.tr-next span').textContent=i<0?'Show me':last?'Done':'Next';
+      el.querySelector('.tr-skip').style.visibility=last?'hidden':'visible';
+    }
+    function step(n){
+      if(dead) return;
+      clearTimeout(wait);
+      i=n; bar();
+      el.dataset.on='false'; el.dataset.hello='false';
+      const s=o.steps[i];
+      if(o.tab()!==s.tab) o.go(s.tab);
+      let tries=0;
+      const look=()=>{
+        if(dead) return;
+        const ok=o.tab()===s.tab&&!o.moving(), r=ok?spot(s):null;
+        if(!r){ if(++tries<50){ wait=setTimeout(look,40); return; } if(i<o.steps.length-1) step(i+1); else end(); return; }
+        placed=[r.x,r.y,r.w,r.h].map(Math.round).join();
+        glide(r); draw(s,r); wait=setTimeout(again,450);
+      };
+      wait=setTimeout(look,o.calm()?0:120);
+    }
+    function next(){ if(i<0||i<o.steps.length-1) step(i+1); else end(); }
+    function end(){
+      if(dead) return; dead=true;
+      clearTimeout(wait); cancelAnimationFrame(raf); window.removeEventListener('resize',again);
+      const gone=el; gone.dataset.open='false'; gone.inert=true;
+      setTimeout(()=>gone.remove(),o.calm()?0:200);
+      el=null; o.done(i);
+    }
+    // The page under it can change size or redraw: follow along.
+    function again(){ if(dead||!el) return; if(i<0){ el.querySelector('.tr-ink').innerHTML=''; hello(); return; }
+      const s=o.steps[i]; if(o.tab()!==s.tab||o.moving()) return; const r=spot(s), now=r&&[r.x,r.y,r.w,r.h].map(Math.round).join(); if(!r||now===placed) return; placed=now; hole=r; paintHole(r); draw(s,r); }
+
+    el=document.createElement('div');
+    el.className='tr'; el.dataset.a='tournext'; el.dataset.open='false';
+    el.setAttribute('role','dialog'); el.setAttribute('aria-modal','true'); el.setAttribute('aria-label','A look around');
+    el.innerHTML=`<svg class="tr-svg" aria-hidden="true"><path class="tr-veil" fill-rule="evenodd"/><g class="tr-ink"></g></svg>
+      <span class="tr-mark" aria-hidden="true">${o.logo}</span><p class="tr-note" aria-live="polite"></p>
+      <div class="tr-bar"><button class="tr-skip press" data-a="tourskip">Skip</button><span class="tr-count"></span><button class="tr-next press" data-a="tournext"><span></span></button></div>`;
+    o.app.appendChild(el);
+    window.addEventListener('resize',again);
+    void el.offsetWidth; el.dataset.open='true';
+    if(o.skipHello) step(0); else { el.dataset.hello='true'; bar(); hello(); }
+    try{ el.querySelector('.tr-next').focus({preventScroll:true}); }catch(e){}
+    return {next,end,again};
+  }
+
+  const TOUR_KEY='vtable_tour_seen';
+  let tour=null, tourBack=0, tourPopped=false;
+  function tourSteps(){
+    const q=(s,root=app)=>[...root.querySelectorAll(s)], member=!guest();
+    const day=member&&dayEl&&list.length;
+    return [
+      day&&{tab:'today',find:()=>q('.it[aria-current]',stage),text:list[baseIndex(list)].cd?'This is right now, counting down to what’s next':'This is what’s next for you'},
+      day&&list.length>1&&{tab:'today',round:16,at:.34,find:()=>{ const c=stage.querySelector('.it[aria-current]'), n=c&&c.nextElementSibling; const low=n&&n.getBoundingClientRect().bottom>dock.getBoundingClientRect().top; return n&&n.classList.contains('it')&&!low?[n]:[c]; },text:'Swipe up, or tap any row, for the rest of your day'},
+      day&&{tab:'today',round:16,find:()=>q('.daybtn',stage),text:'Tap the day to see another one, or your whole week'},
+      {tab:'explore',round:16,grow:4,at:.4,find:()=>q('#v2-exb .row',stage).slice(0,clamp(Math.floor((app.offsetHeight-470)/72),2,4)),text:'Free rooms, your way home, exams. It all lives in Explore'},
+      {tab:'explore',round:16,find:()=>q('.fld',stage),text:'Can’t find something? Just type it'},
+      {tab:'friends',round:20,find:()=>{ const l=q('.row,.empty',stage).slice(0,3); return l.length?l:q('h1',stage); },text:'Add friends, pin your five closest, and see who’s free'},
+      {tab:'today',round:22,find:()=>[ava],text:member?'Your courses, alerts and dark mode are in here. So is this tour':'Log in here to get your own day'}
+    ].filter(Boolean);
+  }
+  function startTour(skipHello){
+    if(tour||S.legacy) return;
+    store.set(TOUR_KEY,true);
+    tour={next(){},end(){ tour=null; },again(){}}; const mine=tour;
+    closeMenus(false); if(pg) pagerEnd();
+    Object.assign(S,{day:null,at:null,moved:false,q:'',fan:false,one:-1});
+    Object.keys(tabScroll).forEach(k=>delete tabScroll[k]);
+    const ready=()=>{
+      if(tour!==mine) return;
+      // A step in the history, so Back closes the tour instead of the app.
+      tourPopped=false; history.pushState(null,'',location.href);
+      const under=[stage,nav,ava,dock]; under.forEach(e=>{ e.inert=true; });
+      tour=tourEngine({app,logo:LOGO(88),steps:tourSteps(),skipHello,calm,keep:()=>nav.offsetHeight,tab:()=>S.tab,
+        moving:()=>!!pg||stage.dataset.out==='true',
+        go:t=>slideTo(t,true),
+        done:()=>{ tour=null; tourBack=performance.now()+500; if(!tourPopped) history.back(); under.forEach(e=>{ e.inert=false; }); if(S.tab!=='today') slideTo('today',true); else rerender(); }});
+    };
+    // Tours start from Today, once it has something to show.
+    if(S.tab!=='today') go('today',{},'pop'); else rerender();
+    let n=0; (function wait(){ if(S.tab==='today'&&stage.dataset.out!=='true'&&(dayEl||guest()||n>40)) ready(); else if(n++<60) setTimeout(wait,50); })();
   }
 
   /* ── Launch ─────────────────────────────────────────────────────────── */
@@ -2006,6 +2219,7 @@
   function unmount(){
     timers.forEach(clearInterval);
     window.removeEventListener('hashchange',onHash);
+    if(tour){ tourPopped=true; tour.end(); }
     window.removeEventListener('popstate',onHash);
     document.removeEventListener('vtable:data',onData);
     document.removeEventListener('vtable:account',onData);

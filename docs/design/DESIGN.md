@@ -160,7 +160,11 @@ Each part has one job. Use these before inventing anything. A new part joins thi
 
 ## 9. Helping people find things
 
-No tours and no pop-ups. The app teaches itself as it's used.
+The app teaches itself as it's used, with one short look around for new people. No pop-ups.
+
+- **One look around.** Offered once, right after setup. Seven stops at most, about half a minute, on the real screens with the person's own day behind them. Skip is always there, tapping anywhere moves on, Back closes it, and it never comes back by itself. "Show me around" in the account menu plays it again.
+- **One arrow, one sentence.** Each stop lights one thing, circles it and says one thing about it in plain words. A new feature replaces a stop or goes without one. The tour doesn't grow.
+- **Drawn by hand.** The handwriting (Gaegu, 28), the loops and the arrows belong to the tour and appear nowhere else. They draw themselves in once, then shimmer between three versions like a flipbook: this and the credits light are the only things in the app that loop. With reduced motion they stand still.
 
 - **Bring it to them.** A free room, an event or the way home shows up in the day at the time it matters.
 - **Ask once, early.** Two short questions at first launch, both skippable. Never assume the answer: bus, car, pickup and hostel are equal choices.

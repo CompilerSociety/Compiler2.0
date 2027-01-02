@@ -1,4 +1,4 @@
-@import url('/css/tokens.css?v=105');
+@import url('/css/tokens.css?v=106');
 /* VTable redesign, developer preview. Served only to developer accounts by
    /api/auth/me?devui=css. Rules: docs/design/DESIGN.md. Values come from
    web/css/tokens.css; geometry and motion follow the prototype in
@@ -265,4 +265,35 @@ html.v2-ink::view-transition-new(root){z-index:1}
 @media (prefers-reduced-motion:reduce){
   #v2 *,#v2 *::before,#v2 *::after{animation:none!important;transition-duration:.01s!important;transition-delay:0s!important}
   #v2 .led .run{animation:none;stroke-dashoffset:calc(var(--n) * 1px - 12px)}
+}
+
+/* ── A look around ──────────────────────────────────────────────────────
+   Drawn lines and handwriting, used nowhere else (DESIGN.md, section 9). */
+@font-face{font-family:'Gaegu';src:url('/assets/fonts/gaegu-700.woff2') format('woff2');font-weight:700;font-display:block}
+#v2 .tr{position:absolute;inset:0;z-index:8;opacity:0;transition:opacity var(--vt-normal) var(--vt-ease);touch-action:none;cursor:pointer}
+#v2 .tr[data-open="true"]{opacity:1}
+#v2 .tr-svg{position:absolute;inset:0;width:100%;height:100%}
+#v2 .tr-veil{fill:var(--vt-bg);opacity:.93}
+#v2 .tr-ink{fill:none;stroke:var(--vt-link);stroke-width:3;stroke-linecap:round;stroke-linejoin:round;transition:opacity var(--vt-quick)}
+#v2 .tr-l{stroke-dasharray:1 1.1;stroke-dashoffset:1.05;animation:trdraw var(--d) var(--vt-ease) var(--w) forwards,trturn .54s steps(1,end) infinite}
+#v2 .tr-l.f1{animation-delay:var(--w),-.18s}
+#v2 .tr-l.f2{animation-delay:var(--w),-.36s}
+@keyframes trdraw{to{stroke-dashoffset:0}}
+@keyframes trturn{0%{visibility:visible}33.34%,100%{visibility:hidden}}
+#v2 .tr-note{position:absolute;width:max-content;margin:0;font:700 28px/30px 'Gaegu',var(--vt-sans);text-align:center;text-wrap:balance;letter-spacing:-.01em;word-spacing:-.14em;color:var(--vt-ink);transition:opacity var(--vt-normal) var(--vt-ease) .1s,transform var(--vt-normal) var(--vt-ease) .1s}
+#v2 .tr-mark{position:absolute;display:none;width:88px;height:88px}
+#v2 .tr-mark svg{display:block;animation:trhop .6s var(--vt-ease) .15s both}
+@keyframes trhop{0%{transform:translateY(10px) scale(.9)}45%{transform:translateY(-10px) rotate(-5deg)}100%{transform:none}}
+#v2 .tr[data-hello="true"] .tr-mark{display:block}
+#v2 .tr[data-hello="true"] .tr-veil{opacity:1}
+#v2 .tr[data-on="false"] .tr-ink{opacity:0}
+#v2 .tr[data-on="false"] .tr-note{opacity:0;transform:translateY(6px);transition-duration:var(--vt-quick);transition-delay:0s}
+#v2 .tr-bar{position:absolute;left:0;right:0;bottom:calc(70px + var(--sab));display:flex;align-items:center;justify-content:space-between;height:87px;padding:12px 20px 23px;background:var(--vt-bg);cursor:default}
+#v2 .tr-skip{width:96px;height:var(--vt-control);text-align:left;font-weight:600;color:var(--vt-quiet)}
+#v2 .tr-count{font:var(--vt-text-small);color:var(--vt-quiet)}
+#v2 .tr-next{min-width:112px;height:var(--vt-control);padding:0 24px;border-radius:var(--vt-r-full);background:var(--vt-btn);color:var(--vt-btn-text);font-weight:600;text-align:center}
+@media (prefers-reduced-motion:reduce){
+  #v2 .tr,#v2 .tr *{transition:none!important}
+  #v2 .tr-l,#v2 .tr-mark svg{animation:none!important;stroke-dashoffset:0}
+  #v2 .tr-l.f1,#v2 .tr-l.f2{display:none}
 }
